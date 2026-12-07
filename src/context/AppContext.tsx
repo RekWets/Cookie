@@ -444,14 +444,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Convertir la cantidad requerida en la receta a la unidad base del insumo
       const cantidadEnUnidadInsumo = convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad);
 
-      if (insumo.restante < cantidadEnUnidadInsumo) {
-        const dualNecesaria = formatDualUnit(cantidadEnUnidadInsumo, insumo.unidad).combined;
-        const dualDisponible = formatDualUnit(insumo.restante, insumo.unidad).combined;
-        faltantes.push(
-          `${insumo.nombre}: Requiere ${dualNecesaria}, disponible ${dualDisponible}`
-        );
-      }
-
       // Costo por unidad base de inventario
       const costoItem = cantidadEnUnidadInsumo * insumo.costoPorUnidadBase;
       costoTotalMateriales += costoItem;
@@ -473,18 +465,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    // Deducir insumos en tiempo real usando la cantidad convertida
+    // Deducir el consumo real aunque el saldo teórico quede negativo.
+    // Agrupar por insumo evita descontar solo la primera línea si una receta
+    // referencia el mismo artículo más de una vez.
+    const consumoPorInsumo = new Map<string, number>();
+    for (const material of materialesGastados) {
+      const cantidad = material.cantidadDeducidaInsumo ?? material.cantidadGastada;
+      consumoPorInsumo.set(
+        material.insumoId,
+        (consumoPorInsumo.get(material.insumoId) ?? 0) + cantidad
+      );
+    }
+
     setInsumos((prevInsumos) =>
       prevInsumos.map((ins) => {
-        const match = materialesGastados.find((m) => m.insumoId === ins.id);
-        if (!match) return ins;
+        const deduccion = consumoPorInsumo.get(ins.id);
+        if (deduccion === undefined) return ins;
 
-        const deduccion =
-          match.cantidadDeducidaInsumo !== undefined
-            ? match.cantidadDeducidaInsumo
-            : match.cantidadGastada;
         const newGastada = ins.gastada + deduccion;
-        const newRestante = Math.max(0, ins.cantidad - newGastada);
+        const newRestante = ins.restante - deduccion;
         const newStatus = calculateInsumoStatus(newRestante, ins.cantidad);
         return {
           ...ins,
