@@ -222,7 +222,7 @@ type ApplicationSnapshot = {
 let snapshotWriteQueue: Promise<void> = Promise.resolve();
 
 /**
- * Guarda las seis colecciones principales en una única transacción IndexedDB.
+ * Guarda la configuración y las colecciones operativas, incluido el historial de compras, en una única transacción IndexedDB.
  * Las escrituras se serializan para que una actualización anterior no termine
  * sobrescribiendo una más reciente.
  */
