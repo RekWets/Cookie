@@ -649,6 +649,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
                               <label key={record.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] hover:bg-white dark:hover:bg-[#1E1714]">
                                 <input type="checkbox" checked={selectedProductUnitIds.includes(record.id)} onChange={(e) => handleProductUnitToggle(record.id, e.target.checked)} />
                                 <span className="font-mono">{record.id.slice(-8).toUpperCase()}</span>
+                                {record.purpose === 'customer_order' && <span className="text-amber-700">Encargo: {record.customerNameSnapshot}</span>}
                                 <span className="ml-auto text-[#8C6D58]">{formatMoney(record.totalCostUsd, '$')} costo</span>
                               </label>
                             ))}
