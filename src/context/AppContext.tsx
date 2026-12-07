@@ -10,7 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
-import type { PurchaseRecord, SupplierRecord } from '../db/schema';
+import type { InventoryMovement, PurchaseRecord, SupplierRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -36,6 +36,8 @@ interface AppContextType {
   suppliers: SupplierRecord[];
   addSupplier: (supplier: Omit<SupplierRecord, 'id' | 'createdAt'>) => SupplierRecord;
   addPurchase: (input: { supplierId: string | null; currency: 'USD' | 'VES'; lines: Array<{ articleId: string; quantity: number; totalCost: number }> }) => { success: boolean; error?: string };
+  inventoryMovements: InventoryMovement[];
+  adjustPhysicalStock: (articleId: string, countedRemaining: number, reason: string) => { success: boolean; error?: string };
   isAdminUnlocked: boolean;
   selectedLoteId: string | null;
   activeNavTab: string;
@@ -164,6 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [clientes, setClientes] = useState<Cliente[]>(() => readStoredValue(STORAGE_KEYS.CLIENTES, initialClientes));
   const [purchases, setPurchases] = useState<PurchaseRecord[]>(() => readStoredValue('dg_purchases_v1', []));
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>(() => readStoredValue('dg_suppliers_v1', []));
+  const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>(() => readStoredValue('dg_inventory_movements_v1', []));
 
   // UI State
   const [activeNavTab, setActiveNavTab] = useState<string>('ventas');
@@ -198,7 +201,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         }
 
-        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes, savedPurchases, savedSuppliers] =
+        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes, savedPurchases, savedSuppliers, savedMovements] =
           await Promise.all([
             getAllRecords<ConfiguracionApp & { id: string }>(COOKIE_STORES.config),
             getAllRecords<Insumo>(COOKIE_STORES.articles),
@@ -208,6 +211,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             getAllRecords<Cliente>(COOKIE_STORES.customers),
             getAllRecords<PurchaseRecord>(COOKIE_STORES.purchases),
             getAllRecords<SupplierRecord>(COOKIE_STORES.suppliers),
+            getAllRecords<InventoryMovement>(COOKIE_STORES.inventoryMovements),
           ]);
 
         if (cancelled) return;
@@ -220,7 +224,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           savedVentas.length > 0 ||
           savedClientes.length > 0 ||
           savedPurchases.length > 0 ||
-          savedSuppliers.length > 0;
+          savedSuppliers.length > 0 ||
+          savedMovements.length > 0;
 
         if (hasStoredData) {
           if (savedConfig[0]) {
@@ -239,6 +244,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         setPurchases(savedPurchases);
         setSuppliers(savedSuppliers);
+        setInventoryMovements(savedMovements);
 
         setStorageReady(true);
       } catch (error) {
@@ -271,6 +277,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         customers: clientes,
         purchases,
         suppliers,
+        inventoryMovements,
       });
     };
 
@@ -279,7 +286,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         error instanceof Error ? `No se pudieron guardar los datos en IndexedDB: ${error.message}` : 'No se pudieron guardar los datos en IndexedDB.'
       );
     });
-  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes, purchases, suppliers]);
+  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes, purchases, suppliers, inventoryMovements]);
 
   // Guardar en localStorage
   useEffect(() => {
@@ -321,6 +328,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem('dg_suppliers_v1', JSON.stringify(suppliers));
   }, [storageReady, suppliers]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem('dg_inventory_movements_v1', JSON.stringify(inventoryMovements));
+  }, [storageReady, inventoryMovements]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.DARK_MODE, JSON.stringify(isDarkMode));
@@ -650,6 +662,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }));
     setPurchases((previous) => [purchase, ...previous]);
+    return { success: true };
+  };
+
+  const adjustPhysicalStock = (
+    articleId: string,
+    countedRemaining: number,
+    reason: string
+  ): { success: boolean; error?: string } => {
+    const article = insumos.find((item) => item.id === articleId);
+    if (!article) return { success: false, error: 'El insumo ya no existe.' };
+    if (!Number.isFinite(countedRemaining) || countedRemaining < 0) {
+      return { success: false, error: 'La existencia física debe ser un número igual o mayor que cero.' };
+    }
+    if (!reason.trim()) return { success: false, error: 'Indica el motivo del ajuste físico.' };
+    const occurredAt = new Date().toISOString();
+    const movement: InventoryMovement = {
+      id: 'movement-' + crypto.randomUUID(),
+      articleId,
+      articleNameSnapshot: article.nombre,
+      previousRemaining: article.restante,
+      countedRemaining,
+      difference: countedRemaining - article.restante,
+      reason: reason.trim(),
+      occurredAt,
+    };
+    setInsumos((previous) => previous.map((item) => item.id === articleId
+      ? { ...item, restante: countedRemaining, status: calculateInsumoStatus(countedRemaining, item.cantidad) }
+      : item
+    ));
+    setInventoryMovements((previous) => [movement, ...previous]);
     return { success: true };
   };
 
@@ -1035,6 +1077,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setClientes(initialClientes);
     setPurchases([]);
     setSuppliers([]);
+    setInventoryMovements([]);
     setSelectedLoteId('lote-1');
   };
 
@@ -1049,6 +1092,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       clientes,
       purchases,
       suppliers,
+      inventoryMovements,
     };
     return JSON.stringify(data, null, 2);
   };
@@ -1065,6 +1109,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.clientes) setClientes(parsed.clientes);
         if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
         if (Array.isArray(parsed.suppliers)) setSuppliers(parsed.suppliers);
+        if (Array.isArray(parsed.inventoryMovements)) setInventoryMovements(parsed.inventoryMovements);
         return true;
       }
       return false;
@@ -1118,6 +1163,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         suppliers,
         addSupplier,
         addPurchase,
+        inventoryMovements,
+        adjustPhysicalStock,
         isAdminUnlocked,
         selectedLoteId,
         activeNavTab,
