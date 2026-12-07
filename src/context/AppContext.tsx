@@ -1284,8 +1284,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...cli,
           totalComprado: newComprado,
           totalDeuda: Math.max(0, newDeuda),
-          totalCompradoUsd: (cli.totalCompradoUsd ?? 0) + totalUsd,
-          totalDeudaUsd: Math.max(0, (cli.totalDeudaUsd ?? 0) + (newVenta.montoPendienteUsd ?? 0)),
+          totalCompradoUsd: (cli.totalCompradoUsd ?? (config.monedaPrincipal === '$' ? cli.totalComprado : cli.totalComprado / Math.max(config.tasaCambioBsUSD, 0.000001))) + totalUsd,
+          totalDeudaUsd: Math.max(0, (cli.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? cli.totalDeuda : cli.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + (newVenta.montoPendienteUsd ?? 0)),
         };
       })
     );
