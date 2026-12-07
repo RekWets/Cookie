@@ -100,7 +100,7 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                   </div>
                   <div className="flex items-center justify-between border-t border-[#3E2010]/10 pt-2">
                     <span className="text-[10px] text-[#8C6D58]">Costo unitario</span>
-                    <strong className="font-mono text-xs text-[#2C1810] dark:text-[#E8C39E]">{formatMoney(record.totalCostUsd, '$')}</strong>
+                    <strong className="font-mono text-xs text-[#2C1810] dark:text-[#E8C39E]">{formatMoney(record.totalCostUsd ?? 0, '$')}</strong>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] text-[#8C6D58]">Precio de venta (USD)</span>
