@@ -130,12 +130,18 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
       alert('Revisa el rendimiento y el precio de venta de la receta.');
       return;
     }
-    const ingredientesActualizados = ingredientes.map((ingredient) => {
+    const ingredienteInvalido = ingredientes.find((ingredient) => {
       const article = insumos.find((item) => item.id === ingredient.insumoId);
-      if (!article) throw new Error(`El insumo «${ingredient.nombre}» ya no existe en el inventario.`);
-      if (!unitsCompatible(ingredient.unidad, article.unidad)) throw new Error(`La unidad de «${ingredient.nombre}» no es compatible con el insumo del inventario.`);
-      return { ...ingredient, nombre: article.nombre };
+      return !article || !unitsCompatible(ingredient.unidad, article.unidad);
     });
+    if (ingredienteInvalido) {
+      alert(`Revisa el ingrediente «${ingredienteInvalido.nombre}»: el insumo ya no existe o su unidad no es compatible.`);
+      return;
+    }
+    const ingredientesActualizados = ingredientes.map((ingredient) => ({
+      ...ingredient,
+      nombre: insumos.find((item) => item.id === ingredient.insumoId)!.nombre,
+    }));
 
     executeWithAdminAuth(() => {
       if (recetaToEdit) {
