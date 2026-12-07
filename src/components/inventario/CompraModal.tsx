@@ -45,6 +45,14 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
       setError('Las cantidades deben ser mayores que cero y los costos no pueden ser negativos.');
       return;
     }
+    if (new Set(validLines.map((line) => line.articleId)).size !== validLines.length) {
+      setError('Unifica las líneas repetidas del mismo insumo antes de registrar la compra.');
+      return;
+    }
+    if (!purchaseDate) {
+      setError('Indica la fecha en que se realizó la compra.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       try {
