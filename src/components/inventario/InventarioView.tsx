@@ -92,7 +92,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
     e.preventDefault();
     if (!restockModalItem) return;
     if (!Number.isFinite(config.tasaCambioBsUSD) || config.tasaCambioBsUSD <= 0) {
-      setAdjustError('Configura una tasa de cambio válida antes de registrar el reabastecimiento.');
+      window.alert('Configura una tasa de cambio válida antes de registrar el reabastecimiento.');
       return;
     }
 
