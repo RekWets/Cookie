@@ -14,7 +14,8 @@ export const ReportesView:React.FC=()=>{
    const batchSaleIds=new Set(allBatchSales.map(v=>v.id));
    const allBatchPayments=payments.filter(p=>batchSaleIds.has(p.saleId));
    const batchPayments=allBatchPayments.filter(p=>inRange(p.paidAt));
-   const batchExpenses=expenses.filter(e=>e.batchId===lote.id&&inRange(e.occurredAt));
+   const allBatchExpenses=expenses.filter(e=>e.batchId===lote.id);
+   const batchExpenses=allBatchExpenses.filter(e=>inRange(e.occurredAt));
    const unitsSold=batchSales.reduce((s,v)=>s+v.cantidadComprada,0);
    const revenue=batchSales.reduce((s,v)=>s+v.montoTotal,0);
    const documentedCollections=batchPayments.reduce((s,p)=>s+(config.monedaPrincipal==='$'?p.amountUsd:p.amountBs),0);
@@ -28,7 +29,8 @@ export const ReportesView:React.FC=()=>{
    const materialCostPerUnit=lote.unidadesProducidas>0?lote.costoTotalMateriales/lote.unidadesProducidas:0;
    const materialCostSold=materialCostPerUnit*unitsSold;
    const expenseMain=batchExpenses.reduce((sum,expense)=>sum+(config.monedaPrincipal==='$'?expense.amountUsd:expense.amountBs),0);
-   const expenseCostSold=lote.unidadesProducidas>0?expenseMain/lote.unidadesProducidas*unitsSold:0;
+   const allBatchExpenseMain=allBatchExpenses.reduce((sum,expense)=>sum+(config.monedaPrincipal==='$'?expense.amountUsd:expense.amountBs),0);
+   const expenseCostSold=lote.unidadesProducidas>0?allBatchExpenseMain/lote.unidadesProducidas*unitsSold:0;
    const produced=inRange(lote.fechaElaboracion)?lote.unidadesProducidas:0;
    return {lote,produced,unitsSold,revenue,collections,receivables,materialCostSold,expenseMain,expenseCostSold,profit:revenue-materialCostSold-expenseCostSold,hasActivity:produced>0||unitsSold>0||batchPayments.length>0||batchExpenses.length>0};
  }).filter(row=>row.hasActivity),[lotes,ventas,expenses,payments,from,to,config.monedaPrincipal]);
