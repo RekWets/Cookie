@@ -1027,7 +1027,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!Number.isFinite(input.amountOriginal) || input.amountOriginal <= 0) return { success: false, error: 'El importe debe ser mayor que cero.' };
     const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 0;
     if (exchangeRate <= 0) return { success: false, error: 'Configura una tasa de cambio válida antes de registrar el gasto.' };
-    const occurredDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(input.occurredAt) ? new Date(`${input.occurredAt}T12:00:00`) : new Date(input.occurredAt);
+    const occurredDate = /^\d{4}-\d{2}-\d{2}$/.test(input.occurredAt) ? new Date(`${input.occurredAt}T12:00:00`) : new Date(input.occurredAt);
     if (Number.isNaN(occurredDate.getTime())) return { success: false, error: 'La fecha del gasto no es válida.' };
     const amountUsd = input.currency === 'USD' ? input.amountOriginal : input.amountOriginal / exchangeRate;
     const amountBs = input.currency === 'VES' ? input.amountOriginal : input.amountOriginal * exchangeRate;
@@ -1081,7 +1081,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const recipe = recetas.find((item) => item.id === input.recipeId);
     if (!recipe) return { success: false, error: 'Selecciona una receta válida para planificar.' };
     if (!Number.isInteger(input.plannedUnits) || input.plannedUnits <= 0) return { success: false, error: 'La cantidad planificada debe ser un número entero mayor que cero.' };
-    const plannedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(input.plannedFor) ? new Date(`${input.plannedFor}T12:00:00`) : new Date(input.plannedFor);
+    const plannedDate = /^\d{4}-\d{2}-\d{2}$/.test(input.plannedFor) ? new Date(`${input.plannedFor}T12:00:00`) : new Date(input.plannedFor);
     if (Number.isNaN(plannedDate.getTime())) return { success: false, error: 'La fecha planificada no es válida.' };
     const customer = input.customerId ? clientes.find((item) => item.id === input.customerId) : null;
     if (input.customerId && !customer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
