@@ -25,7 +25,7 @@ export const ReportesView:React.FC=()=>{
    },0);
    const collections=documentedCollections+legacyCollections;
    const receivables=batchSales.reduce((s,v)=>s+v.montoPendiente,0);
-   const materialCostPerUnit=lote.unidadesProducidas>0?lote.costoTotal/lote.unidadesProducidas:0;
+   const materialCostPerUnit=lote.unidadesProducidas>0?lote.costoTotalMateriales/lote.unidadesProducidas:0;
    const materialCostSold=materialCostPerUnit*unitsSold;
    const expenseMain=batchExpenses.reduce((sum,expense)=>sum+(config.monedaPrincipal==='$'?expense.amountUsd:expense.amountBs),0);
    const expenseCostSold=lote.unidadesProducidas>0?expenseMain/lote.unidadesProducidas*unitsSold:0;
