@@ -153,7 +153,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -442,7 +442,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -952,7 +952,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -1393,7 +1393,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -1903,7 +1903,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
