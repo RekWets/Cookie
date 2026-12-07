@@ -92,6 +92,7 @@ interface AppContextType {
     ventaId: string,
     updates: {
       unidadesPagadas: number;
+      paidProductUnitIds?: string[];
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
@@ -1137,11 +1138,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ventaId: string,
     updates: {
       unidadesPagadas: number;
+      paidProductUnitIds?: string[];
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
     }
-  ) => {
+  ): { success: boolean; error?: string } => {
+    const targetSale = ventas.find((sale) => sale.id === ventaId);
+    if (!targetSale) return { success: false, error: 'La venta no existe.' };
+    const productUnitIds = targetSale.productUnitIds ?? [];
+    const paidIds = updates.paidProductUnitIds ?? targetSale.paidProductUnitIds ?? [];
+    if (productUnitIds.length > 0 && (paidIds.length !== updates.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !productUnitIds.includes(id)))) {
+      return { success: false, error: 'Selecciona las unidades completas que quedan pagadas.' };
+    }
     setVentas((prevVentas) =>
       prevVentas.map((v) => {
         if (v.id !== ventaId) return v;
@@ -1176,6 +1185,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return {
           ...v,
           unidadesPagadas: validPagadas,
+          paidProductUnitIds: productUnitIds.length > 0 ? paidIds : (v.paidProductUnitIds ?? []),
           unidadesSinPagar: validSinPagar,
           montoPagado: newMontoPagado,
           montoPendiente: newMontoPendiente,
@@ -1187,6 +1197,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    return { success: true };
   };
 
   const deleteVenta = (id: string) => {
