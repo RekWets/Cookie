@@ -12,6 +12,10 @@ import { InventarioView } from './components/inventario/InventarioView';
 import { ClientesView } from './components/clientes/ClientesView';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { ProductosView } from './components/productos/ProductosView';
+import { GastosView } from './components/gastos/GastosView';
+import { EquiposView } from './components/equipos/EquiposView';
+import { PlanificacionView } from './components/planificacion/PlanificacionView';
+import { PedidosView } from './components/pedidos/PedidosView';
 import { ActividadView } from './components/actividad/ActividadView';
 import { AjustesView } from './components/ajustes/AjustesView';
 import { AyudaView } from './components/ayuda/AyudaView';
@@ -127,6 +131,14 @@ const MainLayout: React.FC = () => {
         return 'Dashboard';
       case 'productos':
         return 'Productos Terminados';
+      case 'pedidos':
+        return 'Pedidos y Encargos';
+      case 'gastos':
+        return 'Gastos por Lote';
+      case 'equipos':
+        return 'Utensilios y Equipos';
+      case 'planificacion':
+        return 'Planificación de Producción';
       case 'inventario':
         return 'Inventario de Insumos';
       case 'recetario':
@@ -321,6 +333,11 @@ const MainLayout: React.FC = () => {
             <ProductosView onOpenElaborarModal={() => handleOpenElaborar()} />
           )}
 
+          {activeNavTab === 'pedidos' && <PedidosView />}
+          {activeNavTab === 'gastos' && <GastosView />}
+          {activeNavTab === 'equipos' && <EquiposView />}
+          {activeNavTab === 'planificacion' && <PlanificacionView />}
+
           {activeNavTab === 'actividad' && <ActividadView />}
 
           {activeNavTab === 'ajustes' && (
@@ -338,6 +355,7 @@ const MainLayout: React.FC = () => {
             { id: 'ventas', label: 'Ventas', icon: ClipboardList },
             { id: 'inventario', label: 'Insumos', icon: Boxes },
             { id: 'clientes', label: 'Clientes', icon: Users },
+            { id: 'gastos', label: 'Gastos', icon: DollarSign },
           ].map((item) => {
             const Icon = item.icon;
             const isActive = activeNavTab === item.id;
