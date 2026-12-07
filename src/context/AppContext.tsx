@@ -536,8 +536,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!Number.isFinite(updated.cantidad) || updated.cantidad < 0) return;
     if (!Number.isFinite(updated.precio) || updated.precio < 0) return;
 
-    // No limitar el saldo a cero: la producción puede dejar inventario teórico negativo.
-    const restante = updated.cantidad - updated.gastada;
+    // La edición de datos descriptivos no debe alterar el saldo físico ni el consumo acumulado.
+    const restante = updated.restante;
     const status = calculateInsumoStatus(restante, updated.cantidad);
     setInsumos((prev) =>
       prev.map((item) =>
