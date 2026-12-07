@@ -62,10 +62,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     }
   }, [receta, multiplicador]);
 
-  if (!isOpen || !receta) return null;
-
   // Calculate required ingredients & check inventory
   const calculoMateriales = useMemo(() => {
+    if (!receta) return {
+      items: [], costoTotalBs: 0, costoTotalUSD: 0, costoTotalPrincipal: 0,
+      todosDisponibles: true, todosLosInsumosRegistrados: false,
+      ingresoEstimado: 0, gananciaEstimada: 0, costoUnitario: 0,
+    };
     let costoTotalBs = 0;
     const items = receta.ingredientes.map((ing) => {
       const insumo = insumos.find((i) => i.id === ing.insumoId);
@@ -121,7 +124,9 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       gananciaEstimada,
       costoUnitario,
     };
-  }, [receta, multiplicador, insumos, unidadesObtenidas, convertCurrency]);
+  }, [receta, multiplicador, insumos, unidadesObtenidas, convertCurrency, config.monedaPrincipal]);
+
+  if (!isOpen || !receta) return null;
 
   const handleConfirmar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -344,6 +349,11 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             </div>
           </div>
 
+          {!calculoMateriales.todosLosInsumosRegistrados && (
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              Hay ingredientes que no se pueden asociar a un insumo válido o tienen unidades incompatibles. Corrige la receta antes de producir.
+            </div>
+          )}
           {!calculoMateriales.todosDisponibles && calculoMateriales.todosLosInsumosRegistrados && (
             <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
               Hay insumos con existencia teórica insuficiente. Puedes registrar la producción igualmente; el saldo del inventario quedará negativo hasta que registres una compra o un ajuste físico.
