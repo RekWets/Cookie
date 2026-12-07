@@ -153,7 +153,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente), "$" )}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -171,7 +171,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="flex items-center justify-between text-[10px] text-[#8C6D58] mt-1 pt-1 border-t border-[#3E2010]/5">
                   <span>{cliente.telefono || 'Sin teléfono'}</span>
                   <span className="font-mono">
-                    Total: {formatMoney(cliente.totalComprado)}
+                    Total: {formatMoney(getCustomerPurchasesUsd(cliente), "$" )}
                   </span>
                 </div>
               </div>
@@ -192,7 +192,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     <h2 className="font-display font-bold text-xl sm:text-2xl text-[#2C1810] dark:text-[#F1EAE4]">
                       {selectedCliente.nombre}
                     </h2>
-                    {selectedCliente.totalDeuda > 0 ? (
+                    {getCustomerDebtUsd(selectedCliente) > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
                         Debe {formatMoney(getCustomerDebtUsd(selectedCliente), '}
                       </span>
@@ -269,7 +269,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -442,7 +442,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente), "$" )}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -460,7 +460,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="flex items-center justify-between text-[10px] text-[#8C6D58] mt-1 pt-1 border-t border-[#3E2010]/5">
                   <span>{cliente.telefono || 'Sin teléfono'}</span>
                   <span className="font-mono">
-                    Total: {formatMoney(cliente.totalComprado)}
+                    Total: {formatMoney(getCustomerPurchasesUsd(cliente), "$" )}
                   </span>
                 </div>
               </div>
@@ -481,9 +481,9 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     <h2 className="font-display font-bold text-xl sm:text-2xl text-[#2C1810] dark:text-[#F1EAE4]">
                       {selectedCliente.nombre}
                     </h2>
-                    {selectedCliente.totalDeuda > 0 ? (
+                    {getCustomerDebtUsd(selectedCliente) > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente))}
+                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -552,13 +552,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -773,13 +773,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -952,7 +952,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente), "$" )}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -970,7 +970,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="flex items-center justify-between text-[10px] text-[#8C6D58] mt-1 pt-1 border-t border-[#3E2010]/5">
                   <span>{cliente.telefono || 'Sin teléfono'}</span>
                   <span className="font-mono">
-                    Total: {formatMoney(cliente.totalComprado)}
+                    Total: {formatMoney(getCustomerPurchasesUsd(cliente), "$" )}
                   </span>
                 </div>
               </div>
@@ -991,9 +991,9 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     <h2 className="font-display font-bold text-xl sm:text-2xl text-[#2C1810] dark:text-[#F1EAE4]">
                       {selectedCliente.nombre}
                     </h2>
-                    {selectedCliente.totalDeuda > 0 ? (
+                    {getCustomerDebtUsd(selectedCliente) > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente))}
+                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -1062,13 +1062,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -1220,7 +1220,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -1393,7 +1393,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente), "$" )}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -1411,7 +1411,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="flex items-center justify-between text-[10px] text-[#8C6D58] mt-1 pt-1 border-t border-[#3E2010]/5">
                   <span>{cliente.telefono || 'Sin teléfono'}</span>
                   <span className="font-mono">
-                    Total: {formatMoney(cliente.totalComprado)}
+                    Total: {formatMoney(getCustomerPurchasesUsd(cliente), "$" )}
                   </span>
                 </div>
               </div>
@@ -1432,9 +1432,9 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     <h2 className="font-display font-bold text-xl sm:text-2xl text-[#2C1810] dark:text-[#F1EAE4]">
                       {selectedCliente.nombre}
                     </h2>
-                    {selectedCliente.totalDeuda > 0 ? (
+                    {getCustomerDebtUsd(selectedCliente) > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente))}
+                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -1503,13 +1503,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -1724,13 +1724,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
@@ -1903,7 +1903,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(getCustomerDebtUsd(cliente))}
+                      Debe: {formatMoney(getCustomerDebtUsd(cliente), "$" )}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -1921,7 +1921,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="flex items-center justify-between text-[10px] text-[#8C6D58] mt-1 pt-1 border-t border-[#3E2010]/5">
                   <span>{cliente.telefono || 'Sin teléfono'}</span>
                   <span className="font-mono">
-                    Total: {formatMoney(cliente.totalComprado)}
+                    Total: {formatMoney(getCustomerPurchasesUsd(cliente), "$" )}
                   </span>
                 </div>
               </div>
@@ -1942,9 +1942,9 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     <h2 className="font-display font-bold text-xl sm:text-2xl text-[#2C1810] dark:text-[#F1EAE4]">
                       {selectedCliente.nombre}
                     </h2>
-                    {selectedCliente.totalDeuda > 0 ? (
+                    {getCustomerDebtUsd(selectedCliente) > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente))}
+                        Debe {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -2013,13 +2013,13 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(getCustomerPurchasesUsd(selectedCliente))}
+                    {formatMoney(getCustomerPurchasesUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Fiado Pendiente:</span>
                   <span className="font-mono text-base font-bold text-red-600">
-                    {formatMoney(selectedCliente.totalDeuda)}
+                    {formatMoney(getCustomerDebtUsd(selectedCliente), "$" )}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
