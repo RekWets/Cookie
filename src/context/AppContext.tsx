@@ -485,76 +485,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return mainCurrency === 'USD' ? amount / exchangeRate : amount * exchangeRate;
   };
 
-  const addSupplier = (data: Omit<SupplierRecord, 'id' | 'createdAt'>): SupplierRecord => {
-    const name = data.name.trim();
-    if (!name) throw new Error('El proveedor necesita un nombre.');
-    const existing = suppliers.find((supplier) => supplier.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (existing) return existing;
-    const supplier: SupplierRecord = {
-      ...data,
-      name,
-      phone: data.phone.trim(),
-      notes: data.notes.trim(),
-      id: `sup-${crypto.randomUUID()}`,
-      createdAt: new Date().toISOString(),
-    };
-    setSuppliers((prev) => [supplier, ...prev]);
-    return supplier;
-  };
-
-  const addPurchase = (input: {
-    supplierId: string | null;
-    currency: 'USD' | 'VES';
-    lines: Array<{ articleId: string; quantity: number; totalCost: number }>;
-  }): { success: boolean; error?: string } => {
-    if (!input.lines.length) return { success: false, error: 'Agrega al menos un insumo a la compra.' };
-    const validated = input.lines.map((line) => {
-      const article = insumos.find((item) => item.id === line.articleId);
-      if (!article) throw new Error('Uno de los insumos seleccionados ya no existe.');
-      if (!Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.totalCost) || line.totalCost < 0) {
-        throw new Error('Revisa las cantidades y costos de la compra.');
-      }
-      return { line, article };
-    });
-    const duplicateIds = new Set<string>();
-    for (const { line } of validated) {
-      if (duplicateIds.has(line.articleId)) return { success: false, error: 'No repitas el mismo insumo en una compra; combina sus cantidades en una sola línea.' };
-      duplicateIds.add(line.articleId);
-    }
-    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
-    const now = new Date().toISOString();
-    const lines = validated.map(({ line, article }) => {
-      const totalUsd = input.currency === 'USD' ? line.totalCost : line.totalCost / exchangeRate;
-      const totalBs = input.currency === 'VES' ? line.totalCost : line.totalCost * exchangeRate;
-      return {
-        article,
-        quantity: line.quantity,
-        totalCost: line.totalCost,
-        totalUsd,
-        totalBs,
-        unitPriceUsd: totalUsd / line.quantity,
-        unitPriceBs: totalBs / line.quantity,
-      };
-    });
-    const purchase: PurchaseRecord = {
-      id: `purchase-${crypto.randomUUID()}`,
-      supplierId: input.supplierId,
-      purchasedAt: now,
-      currency: input.currency,
-      exchangeRate,
-      totalUsd: lines.reduce((sum, line) => sum + line.totalUsd, 0),
-      totalBs: lines.reduce((sum, line) => sum + line.totalBs, 0),
-      lines: lines.map(({ article, quantity, totalUsd, totalBs, unitPriceUsd, unitPriceBs }) => ({
-        articleId: article.id,
-        quantity,
-        unit: article.unidad,
-        unitPriceUsd,
-        unitPriceBs,
-        lineTotalUsd: totalUsd,
-        lineTotalBs: totalBs,
-      })),
-    };
-    const mainCurrency: 'USD' | 'VES' = config.monedaPrincipal === '
+  const addInsumo = (
     newInsumoData: Omit<Insumo, 'id' | 'gastada' | 'restante' | 'status' | 'createdAt'>,
     purchaseCurrency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES'
   ) => {
@@ -651,8 +582,61 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  // Recetas CRUD
-  const addReceta = (newRecetaData: Omit<Receta, 'id' | 'createdAt'>) => {
+  const addSupplier = (data: Omit<SupplierRecord, 'id' | 'createdAt'>): SupplierRecord => {
+    const name = data.name.trim();
+    if (!name) throw new Error('El proveedor necesita un nombre.');
+    const existing = suppliers.find((supplier) => supplier.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (existing) return existing;
+    const supplier: SupplierRecord = {
+      ...data,
+      name,
+      phone: data.phone.trim(),
+      notes: data.notes.trim(),
+      id: 'sup-' + crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
+    setSuppliers((prev) => [supplier, ...prev]);
+    return supplier;
+  };
+
+  const addPurchase = (input: {
+    supplierId: string | null;
+    currency: 'USD' | 'VES';
+    lines: Array<{ articleId: string; quantity: number; totalCost: number }>;
+  }): { success: boolean; error?: string } => {
+    if (!input.lines.length) return { success: false, error: 'Agrega al menos un insumo a la compra.' };
+    const validated = input.lines.map((line) => {
+      const article = insumos.find((item) => item.id === line.articleId);
+      if (!article) throw new Error('Uno de los insumos seleccionados ya no existe.');
+      if (!Number.isFinite(line.quantity) || line.quantity <= 0 || !Number.isFinite(line.totalCost) || line.totalCost < 0) {
+        throw new Error('Revisa las cantidades y costos de la compra.');
+      }
+      return { line, article };
+    });
+    const ids = validated.map(({ line }) => line.articleId);
+    if (new Set(ids).size !== ids.length) {
+      return { success: false, error: 'No repitas el mismo insumo en una compra; combina sus cantidades en una sola línea.' };
+    }
+    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const lines = validated.map(({ line, article }) => {
+      const totalUsd = input.currency === 'USD' ? line.totalCost : line.totalCost / exchangeRate;
+      const totalBs = input.currency === 'VES' ? line.totalCost : line.totalCost * exchangeRate;
+      return { article, quantity: line.quantity, totalUsd, totalBs, unitPriceUsd: totalUsd / line.quantity, unitPriceBs: totalBs / line.quantity };
+    });
+    const purchase: PurchaseRecord = {
+      id: 'purchase-' + crypto.randomUUID(),
+      supplierId: input.supplierId,
+      purchasedAt: new Date().toISOString(),
+      currency: input.currency,
+      exchangeRate,
+      totalUsd: lines.reduce((sum, line) => sum + line.totalUsd, 0),
+      totalBs: lines.reduce((sum, line) => sum + line.totalBs, 0),
+      lines: lines.map(({ article, quantity, totalUsd, totalBs, unitPriceUsd, unitPriceBs }) => ({
+        articleId: article.id, quantity, unit: article.unidad, unitPriceUsd, unitPriceBs,
+        lineTotalUsd: totalUsd, lineTotalBs: totalBs,
+      })),
+    };
+    const mainCurrency: 'USD' | 'VES' = config.monedaPrincipal === '  const addReceta = (newRecetaData: Omit<Receta, 'id' | 'createdAt'>) => {
     const newReceta: Receta = {
       ...newRecetaData,
       id: `rec-${Date.now()}`,
@@ -1179,114 +1163,13 @@ export const useApp = () => {
       const newQuantity = article.cantidad + line.quantity;
       const newRemaining = article.restante + line.quantity;
       return {
-        ...article,
-        cantidad: newQuantity,
-        restante: newRemaining,
-        precio: latestCost,
+        ...article, cantidad: newQuantity, restante: newRemaining, precio: latestCost,
         costoPorUnidadBase: latestCost / line.quantity,
-        costoPorPaquete: article.paquetes && article.paquetes > 0 ? latestCost / article.paquetes : article.costoPorPaquete,
         status: calculateInsumoStatus(newRemaining, newQuantity),
       };
     }));
     setPurchases((previous) => [purchase, ...previous]);
     return { success: true };
-  };
-
-  const addInsumo = (
-    newInsumoData: Omit<Insumo, 'id' | 'gastada' | 'restante' | 'status' | 'createdAt'>,
-    purchaseCurrency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES'
-  ) => {
-    if (!newInsumoData.nombre.trim()) return;
-    if (!Number.isFinite(newInsumoData.cantidad) || newInsumoData.cantidad <= 0) return;
-    if (!Number.isFinite(newInsumoData.precio) || newInsumoData.precio < 0) return;
-
-    const now = new Date().toISOString();
-    const precioPrincipal = convertPurchaseAmountToMainCurrency(newInsumoData.precio, purchaseCurrency);
-    const restante = newInsumoData.cantidad;
-    const status = calculateInsumoStatus(restante, newInsumoData.cantidad);
-    const costoUnit = precioPrincipal / newInsumoData.cantidad;
-    const newInsumo: Insumo = {
-      ...newInsumoData,
-      precio: precioPrincipal,
-      costoPorPaquete: newInsumoData.costoPorPaquete === undefined
-        ? undefined
-        : convertPurchaseAmountToMainCurrency(newInsumoData.costoPorPaquete, purchaseCurrency),
-      id: `ins-${crypto.randomUUID()}`,
-      gastada: 0,
-      restante,
-      status,
-      costoPorUnidadBase: costoUnit,
-      createdAt: now,
-    };
-
-    setInsumos((prev) => [newInsumo, ...prev]);
-    setPurchases((prev) => [
-      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency),
-      ...prev,
-    ]);
-  };
-
-  const updateInsumo = (updated: Insumo) => {
-    if (!updated.nombre.trim()) return;
-    if (!Number.isFinite(updated.cantidad) || updated.cantidad < 0) return;
-    if (!Number.isFinite(updated.precio) || updated.precio < 0) return;
-
-    // No limitar el saldo a cero: la producción puede dejar inventario teórico negativo.
-    const restante = updated.cantidad - updated.gastada;
-    const status = calculateInsumoStatus(restante, updated.cantidad);
-    setInsumos((prev) =>
-      prev.map((item) =>
-        item.id === updated.id
-          ? {
-              ...updated,
-              restante,
-              status,
-              costoPorUnidadBase:
-                updated.cantidad > 0 ? updated.precio / updated.cantidad : updated.costoPorUnidadBase,
-            }
-          : item
-      )
-    );
-  };
-
-  const deleteInsumo = (id: string) => {
-    setInsumos((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  const restockInsumo = (
-    id: string,
-    additionalAmount: number,
-    additionalCost: number,
-    purchaseCurrency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES'
-  ) => {
-    if (!Number.isFinite(additionalAmount) || additionalAmount <= 0) return;
-    if (!Number.isFinite(additionalCost) || additionalCost < 0) return;
-
-    const currentItem = insumos.find((item) => item.id === id);
-    if (!currentItem) return;
-
-    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency);
-    const purchaseCostInMainCurrency = convertPurchaseAmountToMainCurrency(additionalCost, purchaseCurrency);
-    setPurchases((prev) => [purchase, ...prev]);
-    setInsumos((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-
-        // Se acumula la cantidad física; el costo vigente corresponde a esta compra,
-        // sin recalcular ni alterar los costos históricos.
-        const newCantidad = item.cantidad + additionalAmount;
-        const newRestante = item.restante + additionalAmount;
-        const newCostoBase = purchaseCostInMainCurrency / additionalAmount;
-        return {
-          ...item,
-          cantidad: newCantidad,
-          precio: purchaseCostInMainCurrency,
-          restante: newRestante,
-          status: calculateInsumoStatus(newRestante, newCantidad),
-          costoPorUnidadBase: newCostoBase,
-        };
-      })
-    );
   };
 
   // Recetas CRUD
