@@ -94,6 +94,9 @@ export const VentasView: React.FC<VentasViewProps> = ({
     if (!currentLote || !batchHasIndividualUnits) {
       setSelectedProductUnitIds([]);
       setPaidProductUnitIds([]);
+      setCantidadComprada(1);
+      setPagadas(1);
+      setStatusVenta('Pagado');
       return;
     }
     const initialIds = availableUnitRecords.slice(0, 1).map((record) => record.id);
