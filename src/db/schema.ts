@@ -116,6 +116,8 @@ export interface PurchaseRecord extends IdentifiedRecord {
   totalBs: number;
   lines: Array<{
     articleId: string;
+    /** Nombre histórico del insumo, independiente del catálogo actual. */
+    articleNameSnapshot?: string;
     quantity: number;
     unit: string;
     unitPriceUsd: number;
