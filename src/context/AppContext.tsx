@@ -203,17 +203,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (cancelled) return;
 
-        if (savedConfig[0]) {
-          const configData = Object.fromEntries(
-            Object.entries(savedConfig[0]).filter(([key]) => key !== 'id')
-          ) as ConfiguracionApp;
-          setConfig(configData);
+        const hasStoredData =
+          savedConfig.length > 0 ||
+          savedInsumos.length > 0 ||
+          savedRecetas.length > 0 ||
+          savedLotes.length > 0 ||
+          savedVentas.length > 0 ||
+          savedClientes.length > 0;
+
+        if (hasStoredData) {
+          if (savedConfig[0]) {
+            const configData = Object.fromEntries(
+              Object.entries(savedConfig[0]).filter(([key]) => key !== 'id')
+            ) as ConfiguracionApp;
+            setConfig(configData);
+          }
+          // Aplicar también colecciones vacías: pueden ser resultado de que el
+          // usuario haya eliminado todos sus registros intencionalmente.
+          setInsumos(savedInsumos);
+          setRecetas(savedRecetas);
+          setLotes(savedLotes);
+          setVentas(savedVentas);
+          setClientes(savedClientes);
         }
-        if (savedInsumos.length) setInsumos(savedInsumos);
-        if (savedRecetas.length) setRecetas(savedRecetas);
-        if (savedLotes.length) setLotes(savedLotes);
-        if (savedVentas.length) setVentas(savedVentas);
-        if (savedClientes.length) setClientes(savedClientes);
 
         setStorageReady(true);
       } catch (error) {
