@@ -88,7 +88,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
   );
   const currentUnitPriceUsd = useMemo(() => {
     if (!currentLote) return 0;
-    return config.monedaPrincipal === '$' ? currentLote.precioVenta : currentLote.precioVenta / Math.max(config.tasaCambioBsUSD, 0.000001);
+    return currentLote.precioVentaUsd ?? (config.monedaPrincipal === '$' ? currentLote.precioVenta : currentLote.precioVenta / Math.max(config.tasaCambioBsUSD, 0.000001));
   }, [currentLote, config.monedaPrincipal, config.tasaCambioBsUSD]);
   const paymentAmountUsd = currentUnitPriceUsd * pagadas;
   const paymentAmountOriginal = paymentCurrency === 'USD' ? paymentAmountUsd : paymentAmountUsd * config.tasaCambioBsUSD;
@@ -214,7 +214,9 @@ export const VentasView: React.FC<VentasViewProps> = ({
     }
 
     executeWithAdminAuth(() => {
-      const precioUnit = currentLote.precioVenta;
+      const precioUnit = currentLote.precioVentaUsd !== undefined
+        ? (config.monedaPrincipal === '$' ? currentLote.precioVentaUsd : currentLote.precioVentaUsd * config.tasaCambioBsUSD)
+        : currentLote.precioVenta;
       const montoTotal = cantidadComprada * precioUnit;
       const montoPagado = pagadas * precioUnit;
       const montoPendiente = (cantidadComprada - pagadas) * precioUnit;
