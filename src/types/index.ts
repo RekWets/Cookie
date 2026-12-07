@@ -88,6 +88,8 @@ export type VentaStatus = 'Pagado' | 'Sin pagar' | 'No Pagado' | 'Debe';
 export interface Venta {
   id: string;
   loteId: string;
+  /** Identificadores de las unidades individuales incluidas en esta venta. */
+  productUnitIds?: string[];
   productoNombre: string;
   clienteId: string;
   clienteNombre: string;
