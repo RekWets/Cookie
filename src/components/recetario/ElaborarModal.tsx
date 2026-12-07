@@ -29,6 +29,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
   const {
     recetas,
     insumos,
+    clientes,
     elaborarReceta,
     executeWithAdminAuth,
     formatMoney,
@@ -43,6 +44,19 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
   const [escalaNombre, setEscalaNombre] = useState<string>('1x Estándar');
   const [unidadesObtenidas, setUnidadesObtenidas] = useState<number>(56);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [productionPurpose, setProductionPurpose] = useState<'stock' | 'customer_order'>('stock');
+  const [customerId, setCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setProductionPurpose('stock');
+    setCustomerId('');
+    setCustomerName('');
+    setDeliveryDate('');
+    setErrorMsg(null);
+  }, [isOpen]);
 
   // Sync default recipe
   React.useEffect(() => {
@@ -159,13 +173,23 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       setErrorMsg('La receta contiene insumos inexistentes o unidades incompatibles. Corrige la receta antes de elaborar.');
       return;
     }
+    if (productionPurpose === 'customer_order' && !customerName.trim()) {
+      setErrorMsg('Indica el nombre del cliente para registrar este encargo.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       const result = elaborarReceta(
         receta.id,
         unidadesObtenidas,
         escalaNombre,
-        multiplicador
+        multiplicador,
+        {
+          purpose: productionPurpose,
+          customerId: customerId || null,
+          customerName: customerName.trim() || null,
+          deliveryDate: deliveryDate || null,
+        }
       );
 
       if (!result.success) {
@@ -240,6 +264,39 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
                 <span>Precio venta: {formatMoney(receta.precioSugeridoVenta)}</span>
               </div>
             </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <label className="block text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Destino de esta producción</label>
+            <select value={productionPurpose} onChange={(e) => setProductionPurpose(e.target.value as 'stock' | 'customer_order')} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-3 py-2 text-xs dark:bg-[#1E1714]">
+              <option value="stock">Producción para inventario / venta general</option>
+              <option value="customer_order">Producción por encargo para un cliente</option>
+            </select>
+            {productionPurpose === 'customer_order' && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Cliente existente (opcional)</label>
+                  <select value={customerId} onChange={(e) => {
+                    const id = e.target.value;
+                    setCustomerId(id);
+                    const selected = clientes.find((client) => client.id === id);
+                    if (selected) setCustomerName(selected.nombre);
+                    else setCustomerName('');
+                  }} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]">
+                    <option value="">Escribir nombre manualmente</option>
+                    {clientes.map((client) => <option key={client.id} value={client.id}>{client.nombre}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Nombre del cliente</label>
+                  <input required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nombre de quien encargó" className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]" />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Fecha de entrega (opcional)</label>
+                  <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]" />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Escala & Multiplicador */}
