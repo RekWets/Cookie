@@ -42,7 +42,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     recetaToEdit ? recetaToEdit.porcionesBase : 24
   );
   const [precioSugeridoVenta, setPrecioSugeridoVenta] = useState(
-    recetaToEdit ? recetaToEdit.precioSugeridoVenta : 15.0
+    recetaToEdit ? recetaToEdit.precioSugeridoVentaUsd ?? (config.monedaPrincipal === '$' ? recetaToEdit.precioSugeridoVenta : recetaToEdit.precioSugeridoVenta / Math.max(config.tasaCambioBsUSD, 0.000001)) : 15.0
   );
   const [descripcion, setDescripcion] = useState(recetaToEdit?.descripcion || '');
   const [escalas, setEscalas] = useState<EscalaReceta[]>(recetaToEdit?.escalas || []);
@@ -64,7 +64,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     setTiempo(recetaToEdit?.tiempo || '30 min');
     setImagen(recetaToEdit?.imagen || '/src/assets/images/galletas_chocolate_1792170725059.jpg');
     setPorcionesBase(recetaToEdit?.porcionesBase || 24);
-    setPrecioSugeridoVenta(recetaToEdit?.precioSugeridoVenta ?? 15);
+    setPrecioSugeridoVenta(recetaToEdit?.precioSugeridoVentaUsd ?? (recetaToEdit ? config.monedaPrincipal === '$' ? recetaToEdit.precioSugeridoVenta : recetaToEdit.precioSugeridoVenta / Math.max(config.tasaCambioBsUSD, 0.000001) : 15));
     setDescripcion(recetaToEdit?.descripcion || '');
     setEscalas(recetaToEdit?.escalas?.length ? recetaToEdit.escalas : [
       { id: 'esc-1', etiqueta: '1x Estándar', multiplicador: 1, porciones: recetaToEdit?.porcionesBase || 24 },
@@ -101,7 +101,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     return !article || !unitsCompatible(ingredient.unidad, article.unidad);
   });
   const recipeCostPerPortion = porcionesBase > 0 ? recipeIngredientCost / porcionesBase : 0;
-  const estimatedRevenue = porcionesBase * precioSugeridoVenta;
+  const estimatedRevenue = porcionesBase * (config.monedaPrincipal === '$' ? precioSugeridoVenta : precioSugeridoVenta * config.tasaCambioBsUSD);
   const estimatedGrossProfit = estimatedRevenue - recipeIngredientCost;
 
   if (!isOpen) return null;
@@ -188,7 +188,8 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           tiempo,
           imagen,
           porcionesBase,
-          precioSugeridoVenta,
+          precioSugeridoVenta: config.monedaPrincipal === '$' ? precioSugeridoVenta : precioSugeridoVenta * config.tasaCambioBsUSD,
+          precioSugeridoVentaUsd: precioSugeridoVenta,
           descripcion,
           ingredientes: ingredientesActualizados,
           escalas,
@@ -340,7 +341,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
 
             <div className="space-y-1">
               <label className="text-[11px] font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
-                Precio Sugerido Venta c/u ({config.monedaPrincipal}):
+                Precio de venta por unidad (USD):
               </label>
               <input
                 type="number"
