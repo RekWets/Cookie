@@ -27,7 +27,7 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
   onOpenEditRecetaModal,
   onOpenElaborarModal,
 }) => {
-  const { recetas, insumos, deleteReceta, executeWithAdminAuth, formatMoney } = useApp();
+  const { recetas, insumos, deleteReceta, executeWithAdminAuth, formatMoney, config } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -57,6 +57,10 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
     return recetas.slice(0, 3);
   }, [recetas]);
 
+  const getRecipePriceMain = (receta: Receta) => receta.precioSugeridoVentaUsd !== undefined
+    ? (config.monedaPrincipal === '$' ? receta.precioSugeridoVentaUsd : receta.precioSugeridoVentaUsd * config.tasaCambioBsUSD)
+    : receta.precioSugeridoVenta;
+
   const estimateRecipeCost = (receta: Receta) => {
     let total = 0;
     let incomplete = false;
@@ -69,7 +73,7 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
       if (!compatible) { incomplete = true; continue; }
       total += convertUnit(ingredient.cantidad, ingredient.unidad, article.unidad) * article.costoPorUnidadBase;
     }
-    return { total, incomplete, grossMargin: receta.precioSugeridoVenta * receta.porcionesBase - total };
+    return { total, incomplete, grossMargin: getRecipePriceMain(receta) * receta.porcionesBase - total };
   };
 
   return (
@@ -184,7 +188,7 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
                       </strong>
                     </span>
                     <span className="font-mono font-bold text-[#3E2010] dark:text-[#E8C39E]">
-                      {formatMoney(receta.precioSugeridoVenta)}
+                      {formatMoney(getRecipePriceMain(receta))}
                     </span>
                   </div>
 
