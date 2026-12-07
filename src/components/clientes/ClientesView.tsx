@@ -49,6 +49,14 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
     return clientes.find((c) => c.id === selectedClienteId) || clientes[0] || null;
   }, [clientes, selectedClienteId]);
 
+  const usdToMain = (amountUsd: number) => config.monedaPrincipal === '$' ? amountUsd : amountUsd * config.tasaCambioBsUSD;
+  const getCustomerDebtMain = (customer: Cliente) => customer.totalDeudaUsd !== undefined
+    ? usdToMain(customer.totalDeudaUsd)
+    : customer.totalDeuda;
+  const getCustomerPurchasesMain = (customer: Cliente) => customer.totalCompradoUsd !== undefined
+    ? usdToMain(customer.totalCompradoUsd)
+    : customer.totalComprado;
+
   // Ventas asociadas al cliente seleccionado
   const clienteVentas = useMemo(() => {
     if (!selectedCliente) return [];
@@ -61,17 +69,17 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
         c.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
         c.referencia.toLowerCase().includes(searchTerm.toLowerCase()) ||
         c.telefono.includes(searchTerm);
-      const matchDebt = filterDebtOnly ? c.totalDeuda > 0 : true;
+      const matchDebt = filterDebtOnly ? getCustomerDebtMain(c) > 0 : true;
       return matchSearch && matchDebt;
     });
   }, [clientes, searchTerm, filterDebtOnly]);
 
   const totalDeudaGeneral = useMemo(() => {
-    return clientes.reduce((sum, c) => sum + c.totalDeuda, 0);
+    return clientes.reduce((sum, c) => sum + getCustomerDebtMain(c), 0);
   }, [clientes]);
 
   const totalVentasGeneral = useMemo(() => {
-    return clientes.reduce((sum, c) => sum + c.totalComprado, 0);
+    return clientes.reduce((sum, c) => sum + getCustomerPurchasesMain(c), 0);
   }, [clientes]);
 
   return (
@@ -130,7 +138,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
         <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
           {filteredClientes.map((cliente) => {
             const isSelected = selectedCliente?.id === cliente.id;
-            const hasDebt = cliente.totalDeuda > 0;
+            const hasDebt = getCustomerDebtMain(cliente) > 0;
 
             return (
               <div
@@ -148,7 +156,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                   </h4>
                   {hasDebt ? (
                     <span className="text-[10px] font-mono font-bold text-red-600 bg-red-50 dark:bg-red-950/30 px-1.5 py-0.5 rounded">
-                      Debe: {formatMoney(cliente.totalDeuda)}
+                      Debe: {formatMoney(getCustomerDebtMain(cliente))}
                     </span>
                   ) : (
                     <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -189,7 +197,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                     </h2>
                     {selectedCliente.totalDeuda > 0 ? (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                        Debe {formatMoney(selectedCliente.totalDeuda)}
+                        Debe {formatMoney(getCustomerDebtMain(selectedCliente))}
                       </span>
                     ) : (
                       <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
@@ -258,7 +266,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
                   <span className="text-[11px] text-[#7A5B49] block">Total Comprado:</span>
                   <span className="font-mono text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                    {formatMoney(selectedCliente.totalComprado)}
+                    {formatMoney(getCustomerPurchasesMain(selectedCliente))}
                   </span>
                 </div>
                 <div className="bg-[#F8F6F2] dark:bg-[#261C18] p-3 rounded-xl border border-[#3E2010]/10">
