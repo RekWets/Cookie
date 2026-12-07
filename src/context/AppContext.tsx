@@ -681,6 +681,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: 'movement-' + crypto.randomUUID(),
       articleId,
       articleNameSnapshot: article.nombre,
+      unit: article.unidad,
       previousRemaining: article.restante,
       countedRemaining,
       difference: countedRemaining - article.restante,
