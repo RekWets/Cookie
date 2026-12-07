@@ -1194,8 +1194,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       minute: '2-digit',
     })}`;
 
+    const exchangeRateAtPayment = config.tasaCambioBsUSD;
+    if (newVentaData.unidadesPagadas > 0 && (!Number.isFinite(exchangeRateAtPayment) || exchangeRateAtPayment <= 0)) {
+      return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
+    }
+    const priceUsd = config.monedaPrincipal === '$' ? newVentaData.precioUnitario : newVentaData.precioUnitario / Math.max(exchangeRateAtPayment, 0.000001);
+    const totalUsd = priceUsd * newVentaData.cantidadComprada;
+    const paymentCurrency = newVentaData.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
     const newVenta: Venta = {
       ...newVentaData,
+      precioUnitarioUsd: priceUsd,
+      montoTotalUsd: totalUsd,
+      paymentCurrency,
       productUnitIds: selectedUnitIds,
       paidProductUnitIds: newVentaData.paidProductUnitIds ?? [],
       id: `ven-${crypto.randomUUID()}`,
@@ -1204,6 +1214,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setVentas((prev) => [newVenta, ...prev]);
+    if (newVentaData.unidadesPagadas > 0) {
+      const amountUsd = priceUsd * newVentaData.unidadesPagadas;
+      const paymentRecord: PaymentRecord = {
+        id: `payment-${crypto.randomUUID()}`,
+        saleId: newVenta.id,
+        customerId: newVenta.clienteId,
+        customerNameSnapshot: newVenta.clienteNombre,
+        productUnitIds: newVenta.paidProductUnitIds ?? [],
+        unitCount: newVentaData.unidadesPagadas,
+        currency: paymentCurrency,
+        amountOriginal: paymentCurrency === 'USD' ? amountUsd : amountUsd * exchangeRateAtPayment,
+        exchangeRate: exchangeRateAtPayment,
+        amountUsd,
+        amountBs: amountUsd * exchangeRateAtPayment,
+        method: newVentaData.metodoPago || 'Efectivo',
+        reference: newVentaData.referenciaPago || '',
+        paidAt: now.toISOString(),
+        createdAt: now.toISOString(),
+      };
+      setPayments((previous) => [paymentRecord, ...previous]);
+    }
     if (selectedUnitIds.length > 0) {
       setProductionRecords((previous) => previous.map((record) => selectedUnitIds.includes(record.id)
         ? { ...record, status: 'sold', updatedAt: now.toISOString() }
