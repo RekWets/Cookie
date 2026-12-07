@@ -529,7 +529,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
             {activeTab === 'clientes' && (
               <div className="space-y-6">
                 {/* 5 KPI Metric boxes from Screenshot 3 */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
                   <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F]">
                     <span className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282] block">
                       Precio Venta:
@@ -564,6 +564,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
                     <span className="font-mono text-base font-bold text-emerald-800 dark:text-emerald-400">
                       {totalCancelado.toFixed(2)}
                     </span>
+                  </div>
+
+                  <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F]">
+                    <span className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282] block">Reservadas:</span>
+                    <span className="font-mono text-base font-bold text-amber-700">{currentLote.unidadesReservadas ?? 0}</span>
                   </div>
 
                   <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F] col-span-2 sm:col-span-1">
