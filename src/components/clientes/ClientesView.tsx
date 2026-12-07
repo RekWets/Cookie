@@ -72,7 +72,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
   }, [clientes, searchTerm, filterDebtOnly, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   const totalDeudaGeneral = useMemo(() => {
-    return clientes.reduce((sum, c) => sum + getCustomerDebtMain(c), 0);
+    return clientes.reduce((sum, c) => sum + getCustomerDebtUsd(c), 0);
   }, [clientes, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   const totalVentasGeneral = useMemo(() => {
