@@ -105,6 +105,7 @@ interface AppContextType {
     updates: {
       unidadesPagadas: number;
       paidProductUnitIds?: string[];
+      paymentCurrency?: 'USD' | 'VES';
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
@@ -1329,6 +1330,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updates: {
       unidadesPagadas: number;
       paidProductUnitIds?: string[];
+      paymentCurrency?: 'USD' | 'VES';
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
@@ -1337,9 +1339,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const targetSale = ventas.find((sale) => sale.id === ventaId);
     if (!targetSale) return { success: false, error: 'La venta no existe.' };
     const productUnitIds = targetSale.productUnitIds ?? [];
-    const paidIds = updates.paidProductUnitIds ?? targetSale.paidProductUnitIds ?? [];
+    const previouslyPaidIds = targetSale.paidProductUnitIds ?? [];
+    const paidIds = updates.paidProductUnitIds ?? previouslyPaidIds;
     if (productUnitIds.length > 0 && (paidIds.length !== updates.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !productUnitIds.includes(id)))) {
       return { success: false, error: 'Selecciona las unidades completas que quedan pagadas.' };
+    }
+    if (productUnitIds.length > 0 && previouslyPaidIds.some((id) => !paidIds.includes(id))) {
+      return { success: false, error: 'No se pueden retirar unidades de un pago ya registrado. Registra un ajuste por separado si hubo un error.' };
+    }
+    if (productUnitIds.length === 0 && updates.unidadesPagadas < targetSale.unidadesPagadas) {
+      return { success: false, error: 'No se puede reducir el total de unidades ya cobradas.' };
+    }
+    const newPaidIds = productUnitIds.length > 0 ? paidIds.filter((id) => !previouslyPaidIds.includes(id)) : [];
+    const newlyPaidCount = productUnitIds.length > 0 ? newPaidIds.length : Math.max(0, updates.unidadesPagadas - targetSale.unidadesPagadas);
+    const paymentRate = config.tasaCambioBsUSD;
+    if (newlyPaidCount > 0 && (!Number.isFinite(paymentRate) || paymentRate <= 0)) return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
+    const unitPriceUsd = targetSale.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? targetSale.precioUnitario : targetSale.precioUnitario / Math.max(paymentRate, 0.000001));
+    const paymentCurrency = updates.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
+    if (newlyPaidCount > 0) {
+      const amountUsd = unitPriceUsd * newlyPaidCount;
+      const paymentRecord: PaymentRecord = {
+        id: `payment-${crypto.randomUUID()}`,
+        saleId: targetSale.id,
+        customerId: targetSale.clienteId,
+        customerNameSnapshot: targetSale.clienteNombre,
+        productUnitIds: newPaidIds,
+        unitCount: newlyPaidCount,
+        currency: paymentCurrency,
+        amountOriginal: paymentCurrency === 'USD' ? amountUsd : amountUsd * paymentRate,
+        exchangeRate: paymentRate,
+        amountUsd,
+        amountBs: amountUsd * paymentRate,
+        method: updates.metodoPago ?? targetSale.metodoPago,
+        reference: updates.referenciaPago ?? targetSale.referenciaPago ?? '',
+        paidAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      setPayments((previous) => [paymentRecord, ...previous]);
     }
     setVentas((prevVentas) =>
       prevVentas.map((v) => {
@@ -1376,6 +1412,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...v,
           unidadesPagadas: validPagadas,
           paidProductUnitIds: productUnitIds.length > 0 ? paidIds : (v.paidProductUnitIds ?? []),
+          paymentCurrency: newlyPaidCount > 0 ? paymentCurrency : v.paymentCurrency,
           unidadesSinPagar: validSinPagar,
           montoPagado: newMontoPagado,
           montoPendiente: newMontoPendiente,
