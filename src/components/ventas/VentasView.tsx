@@ -108,6 +108,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
   }, [currentLote?.id, batchHasIndividualUnits, availableUnitRecords]);
 
   const handleProductUnitToggle = (id: string, checked: boolean) => {
+    const selectedRecord = availableUnitRecords.find((record) => record.id === id);
+    if (checked && selectedRecord?.purpose === 'customer_order') {
+      if (selectedRecord.customerId) setClienteId(selectedRecord.customerId);
+      setTipoVenta('Encargo');
+    }
     const nextSelected = checked ? [...selectedProductUnitIds, id] : selectedProductUnitIds.filter((item) => item !== id);
     const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
     setSelectedProductUnitIds(nextSelected);
