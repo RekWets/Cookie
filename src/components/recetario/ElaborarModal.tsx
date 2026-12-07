@@ -141,7 +141,10 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     const todosDisponibles = items.every((i) => i.stockSuficiente);
     const todosLosInsumosRegistrados = items.every((i) => i.insumoEncontrado && i.unidadCompatible);
 
-    const ingresoEstimado = unidadesObtenidas * receta.precioSugeridoVenta;
+    const precioVentaPrincipal = receta.precioSugeridoVentaUsd !== undefined
+      ? (config.monedaPrincipal === '$' ? receta.precioSugeridoVentaUsd : receta.precioSugeridoVentaUsd * config.tasaCambioBsUSD)
+      : receta.precioSugeridoVenta;
+    const ingresoEstimado = unidadesObtenidas * precioVentaPrincipal;
     const gananciaEstimada = ingresoEstimado - costoTotalPrincipal;
     const costoUnitario = unidadesObtenidas > 0 ? costoTotalPrincipal / unidadesObtenidas : 0;
 
