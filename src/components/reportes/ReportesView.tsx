@@ -12,13 +12,17 @@ export const ReportesView:React.FC=()=>{
    const allBatchSales=ventas.filter(v=>v.loteId===lote.id);
    const batchSales=allBatchSales.filter(v=>inRange(v.fecha));
    const batchSaleIds=new Set(allBatchSales.map(v=>v.id));
-   const batchPayments=payments.filter(p=>batchSaleIds.has(p.saleId)&&inRange(p.paidAt));
+   const allBatchPayments=payments.filter(p=>batchSaleIds.has(p.saleId));
+   const batchPayments=allBatchPayments.filter(p=>inRange(p.paidAt));
    const batchExpenses=expenses.filter(e=>e.batchId===lote.id&&inRange(e.occurredAt));
    const unitsSold=batchSales.reduce((s,v)=>s+v.cantidadComprada,0);
    const revenue=batchSales.reduce((s,v)=>s+v.montoTotal,0);
    const documentedCollections=batchPayments.reduce((s,p)=>s+(config.monedaPrincipal==='$'?p.amountUsd:p.amountBs),0);
-   const salesWithDocumentedPayments=new Set(batchPayments.map(p=>p.saleId));
-   const legacyCollections=batchSales.filter(v=>!salesWithDocumentedPayments.has(v.id)).reduce((s,v)=>s+v.montoPagado,0);
+   const legacyCollections=batchSales.reduce((sum,sale)=>{
+     const recordedUnits=allBatchPayments.filter(payment=>payment.saleId===sale.id).reduce((count,payment)=>count+payment.unitCount,0);
+     const unrecordedUnits=Math.max(0,sale.unidadesPagadas-recordedUnits);
+     return sum+unrecordedUnits*sale.precioUnitario;
+   },0);
    const collections=documentedCollections+legacyCollections;
    const receivables=batchSales.reduce((s,v)=>s+v.montoPendiente,0);
    const materialCostPerUnit=lote.unidadesProducidas>0?lote.costoTotal/lote.unidadesProducidas:0;
