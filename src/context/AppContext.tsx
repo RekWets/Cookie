@@ -1173,6 +1173,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Operaciones Ventas
   const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>): { success: boolean; error?: string } => {
+    if (!Number.isInteger(newVentaData.cantidadComprada) || newVentaData.cantidadComprada <= 0) return { success: false, error: 'La cantidad vendida debe ser un número entero mayor que cero.' };
+    if (!Number.isInteger(newVentaData.unidadesPagadas) || newVentaData.unidadesPagadas < 0 || newVentaData.unidadesPagadas > newVentaData.cantidadComprada) return { success: false, error: 'La cantidad pagada debe corresponder a unidades completas de la venta.' };
     const batchHasUnitRecords = productionRecords.some((record) => record.batchId === newVentaData.loteId);
     const availableUnitRecords = productionRecords
       .filter((record) => record.batchId === newVentaData.loteId && record.status === 'available')
@@ -1355,6 +1357,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): { success: boolean; error?: string } => {
     const targetSale = ventas.find((sale) => sale.id === ventaId);
     if (!targetSale) return { success: false, error: 'La venta no existe.' };
+    if (!Number.isInteger(updates.unidadesPagadas) || updates.unidadesPagadas < targetSale.unidadesPagadas || updates.unidadesPagadas > targetSale.cantidadComprada) return { success: false, error: 'El pago debe corresponder a unidades completas pendientes y no puede reducir cobros anteriores.' };
     const productUnitIds = targetSale.productUnitIds ?? [];
     const previouslyPaidIds = targetSale.paidProductUnitIds ?? [];
     const paidIds = updates.paidProductUnitIds ?? previouslyPaidIds;
