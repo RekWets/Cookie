@@ -33,6 +33,8 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
     insumos,
     purchases,
     suppliers,
+    adjustPhysicalStock,
+    inventoryMovements,
     deleteInsumo,
     restockInsumo,
     executeWithAdminAuth,
@@ -41,6 +43,10 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   } = useApp();
 
   const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
+  const [adjustModalItem, setAdjustModalItem] = useState<Insumo | null>(null);
+  const [physicalCount, setPhysicalCount] = useState(0);
+  const [adjustReason, setAdjustReason] = useState('Conteo físico de inventario');
+  const [adjustError, setAdjustError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | InsumoStatus>('Todos');
 
@@ -329,6 +335,13 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                           <RefreshCw className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          onClick={() => { setAdjustModalItem(item); setPhysicalCount(item.restante); setAdjustReason('Conteo físico de inventario'); setAdjustError(''); }}
+                          title="Ajustar existencia física"
+                          className="p-1.5 rounded-lg text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                        >
+                          <Scale className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           onClick={() => onOpenEditInsumoModal(item)}
                           title="Editar insumo"
                           className="p-1.5 rounded-lg text-[#5C3D2E] hover:bg-[#F1ECE4] dark:hover:bg-[#2A1F1B] transition-colors"
@@ -401,6 +414,42 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           </table>
         </div>
       </section>
+
+      {adjustModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              executeWithAdminAuth(() => {
+                const result = adjustPhysicalStock(adjustModalItem.id, physicalCount, adjustReason);
+                if (!result.success) { setAdjustError(result.error || 'No se pudo ajustar.'); return; }
+                setAdjustModalItem(null);
+              }, 'ajustar la existencia física de ' + adjustModalItem.nombre);
+            }}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#3E2010]/20 bg-white p-5 shadow-2xl dark:bg-[#1E1714]"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">Conteo físico: {adjustModalItem.nombre}</h3>
+              <button type="button" onClick={() => setAdjustModalItem(null)} className="p-1 text-[#8C6D58]">✕</button>
+            </div>
+            <p className="text-xs text-[#8C6D58]">Registra cuánto queda realmente. Este ajuste no modifica lo consumido en producción ni las compras acumuladas.</p>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Existencia física contada ({adjustModalItem.unidad})</label>
+              <input type="number" min="0" step="any" required value={physicalCount} onChange={(e) => setPhysicalCount(Number(e.target.value))} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-sm dark:bg-[#261C18]" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Motivo del ajuste</label>
+              <input required value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-sm dark:bg-[#261C18]" />
+            </div>
+            <p className="text-[11px] text-[#8C6D58]">Saldo anterior: {adjustModalItem.restante} {adjustModalItem.unidad} · Diferencia: {(physicalCount - adjustModalItem.restante).toFixed(3)} {adjustModalItem.unidad}</p>
+            {adjustError && <p role="alert" className="text-xs text-red-600">{adjustError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAdjustModalItem(null)} className="rounded-xl border border-[#3E2010]/20 px-4 py-2 text-xs">Cancelar</button>
+              <button type="submit" className="rounded-xl bg-[#3E2010] px-4 py-2 text-xs font-semibold text-white">Guardar ajuste</button>
+            </div>
+          </form>
+        </div>
+      )}
 
       <CompraModal isOpen={purchaseModalOpen} onClose={() => setPurchaseModalOpen(false)} />
 
