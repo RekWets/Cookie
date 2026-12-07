@@ -929,7 +929,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ];
     const mesCarpeta = meses[now.getMonth()];
 
-    const precioVenta = receta.precioSugeridoVenta;
+    const precioVentaUsd = receta.precioSugeridoVentaUsd ?? convertCurrency(receta.precioSugeridoVenta, config.monedaPrincipal, '$');
+    const precioVenta = config.monedaPrincipal === '$' ? precioVentaUsd : precioVentaUsd * config.tasaCambioBsUSD;
     const costoUnitario = unidadesReales > 0 ? costoTotalMateriales / unidadesReales : 0;
     const ingresoEsperado = unidadesReales * precioVenta;
     const gananciaEstimada = ingresoEsperado - costoTotalMateriales;
@@ -948,7 +949,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unidadesRestantes: purpose === 'customer_order' ? 0 : unidadesReales,
       unidadesReservadas: purpose === 'customer_order' ? unidadesReales : 0,
       precioVenta,
-      precioVentaUsd: convertCurrency(precioVenta, config.monedaPrincipal, '$'),
+      precioVentaUsd,
       costoTotalMateriales,
       costoUnitario,
       gananciaEstimada,
