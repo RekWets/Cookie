@@ -21,7 +21,7 @@ export const ReportesView:React.FC=()=>{
    const batchUnits=productionRecords.filter(record=>record.batchId===lote.id);
    const wastedRecords=batchUnits.filter(record=>record.status==='wasted'&&inRange(record.updatedAt??record.createdAt));
    const wastedUnits=wastedRecords.length;
-   const wasteCostUsd=wastedRecords.reduce((sum,record)=>sum+record.totalCostUsd,0);
+   const wasteCostUsd=wastedRecords.reduce((sum,record)=>sum+(record.totalCostUsd??0),0);
    const revenueUsd=batchSales.reduce((s,v)=>s+(v.montoTotalUsd??toUsd(v.montoTotal)),0);
    const documentedCollectionsUsd=batchPayments.reduce((s,p)=>s+p.amountUsd,0);
    const legacyCollectionsUsd=batchSales.reduce((sum,sale)=>{
