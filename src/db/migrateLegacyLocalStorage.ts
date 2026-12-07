@@ -17,94 +17,127 @@ const LEGACY_KEYS: Record<string, CookieStoreName> = {
 const MIGRATION_KEY = 'legacyLocalStorageMigrationV1';
 
 export interface MigrationResult {
-  status: 'migrated' | 'already-migrated' | 'no-legacy-data';
+  status: 'migrated' | 'already-migrated' | 'no-legacy-data' | 'needs-review';
   imported: Record<string, number>;
   warnings: string[];
 }
 
+type PreparedEntry = {
+  key: string;
+  store: CookieStoreName;
+  records: Array<Record<string, unknown>>;
+};
+
 /**
- * Copia datos antiguos a IndexedDB sin borrar ni modificar localStorage.
- * Esta función no activa IndexedDB como fuente de lectura de la interfaz:
- * esa activación debe hacerse después de validar los datos importados.
+ * Valida todas las claves antes de escribir. Si encuentra registros mal formados,
+ * no importa parcialmente ni marca la migración como completada. localStorage
+ * permanece intacto para permitir revisar o repetir la operación.
  */
 export async function migrateLegacyLocalStorage(): Promise<MigrationResult> {
+  if (typeof localStorage === 'undefined') {
+    throw new Error('localStorage no está disponible en este entorno.');
+  }
+
   const db = await openCookieDatabase();
   const checkTx = db.transaction(COOKIE_STORES.syncMetadata, 'readonly');
-  const marker = await new Promise<SyncMetadata | undefined>((resolve, reject) => {
-    const request = checkTx.objectStore(COOKIE_STORES.syncMetadata).get(MIGRATION_KEY);
-    request.onsuccess = () => resolve(request.result as SyncMetadata | undefined);
-    request.onerror = () => reject(request.error);
+  const checkDone = new Promise<void>((resolve, reject) => {
+    checkTx.oncomplete = () => resolve();
+    checkTx.onabort = () => reject(checkTx.error ?? new Error('No se pudo consultar el estado de migración.'));
+    checkTx.onerror = () => reject(checkTx.error ?? new Error('Error consultando la migración.'));
   });
+  const markerRequest = checkTx.objectStore(COOKIE_STORES.syncMetadata).get(MIGRATION_KEY);
+  const marker = await new Promise<SyncMetadata | undefined>((resolve, reject) => {
+    markerRequest.onsuccess = () => resolve(markerRequest.result as SyncMetadata | undefined);
+    markerRequest.onerror = () => reject(markerRequest.error ?? new Error('No se pudo leer el marcador.'));
+  });
+  await checkDone;
 
   if (marker?.value === 'completed') {
     return { status: 'already-migrated', imported: {}, warnings: [] };
   }
 
-  const rawEntries = Object.entries(LEGACY_KEYS)
-    .map(([key, store]) => ({ key, store, raw: localStorage.getItem(key) }))
-    .filter((entry): entry is { key: string; store: CookieStoreName; raw: string } => entry.raw !== null);
+  const warnings: string[] = [];
+  const prepared: PreparedEntry[] = [];
 
-  if (rawEntries.length === 0) {
+  for (const [key, store] of Object.entries(LEGACY_KEYS)) {
+    let raw: string | null;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      warnings.push(`No se pudo leer la clave ${key} del almacenamiento anterior.`);
+      continue;
+    }
+    if (raw === null) continue;
+
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      warnings.push(`La clave ${key} contiene JSON inválido.`);
+      continue;
+    }
+
+    if (store === COOKIE_STORES.config) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        warnings.push(`La configuración ${key} no tiene un objeto válido.`);
+        continue;
+      }
+      prepared.push({ key, store, records: [{ ...(value as Record<string, unknown>), id: 'app-config' }] });
+      continue;
+    }
+
+    if (!Array.isArray(value)) {
+      warnings.push(`La clave ${key} no contiene una colección.`);
+      continue;
+    }
+
+    const records: Array<Record<string, unknown>> = [];
+    value.forEach((record, index) => {
+      if (!record || typeof record !== 'object' || Array.isArray(record) || typeof record.id !== 'string' || !record.id.trim()) {
+        warnings.push(`Registro ${index + 1} de ${key}: falta un ID válido.`);
+        return;
+      }
+      records.push(record as Record<string, unknown>);
+    });
+
+    if (records.length !== value.length) continue;
+    prepared.push({ key, store, records });
+  }
+
+  if (warnings.length > 0) {
+    return { status: 'needs-review', imported: {}, warnings };
+  }
+  if (prepared.length === 0) {
     return { status: 'no-legacy-data', imported: {}, warnings: [] };
   }
 
-  const parsedEntries = rawEntries.map((entry) => ({
-    ...entry,
-    value: JSON.parse(entry.raw) as unknown,
-  }));
-
-  const imported: Record<string, number> = {};
-  const warnings: string[] = [];
   const storeNames = [...new Set([
     COOKIE_STORES.syncMetadata,
-    ...parsedEntries.map((entry) => entry.store),
+    ...prepared.map((entry) => entry.store),
   ])];
 
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(storeNames, 'readwrite');
+    const tx = db.transaction(storeNames, 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('Migración cancelada.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Falló la migración.'));
 
     try {
-      for (const entry of parsedEntries) {
-        const store = transaction.objectStore(entry.store);
-
-        if (entry.store === COOKIE_STORES.config) {
-          store.put({ ...(entry.value as Record<string, unknown>), id: 'app-config' });
-          imported[entry.key] = 1;
-          continue;
-        }
-
-        if (!Array.isArray(entry.value)) {
-          warnings.push(`La clave ${entry.key} no contiene una colección; no se importó.`);
-          imported[entry.key] = 0;
-          continue;
-        }
-
-        const records = entry.value as Array<Record<string, unknown>>;
-        for (const record of records) {
-          if (!record || typeof record.id !== 'string') {
-            warnings.push(`Se omitió un registro sin ID válido en ${entry.key}.`);
-            continue;
-          }
-          store.put(record);
-        }
-        imported[entry.key] = records.length;
+      for (const entry of prepared) {
+        const store = tx.objectStore(entry.store);
+        for (const record of entry.records) store.put(record);
       }
-
-      transaction.objectStore(COOKIE_STORES.syncMetadata).put({
+      tx.objectStore(COOKIE_STORES.syncMetadata).put({
         key: MIGRATION_KEY,
         value: 'completed',
         updatedAt: new Date().toISOString(),
       } satisfies SyncMetadata);
     } catch (error) {
-      transaction.abort();
+      try { tx.abort(); } catch { /* Ya abortada. */ }
       reject(error);
-      return;
     }
-
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error('Falló la migración'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('Migración cancelada'));
   });
 
-  return { status: 'migrated', imported, warnings };
+  const imported = Object.fromEntries(prepared.map((entry) => [entry.key, entry.records.length]));
+  return { status: 'migrated', imported, warnings: [] };
 }
