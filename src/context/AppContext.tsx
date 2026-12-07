@@ -1492,6 +1492,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ...c,
               totalComprado: Math.max(0, c.totalComprado - ventaToDelete.montoTotal),
               totalDeuda: Math.max(0, c.totalDeuda - ventaToDelete.montoPendiente),
+              totalCompradoUsd: Math.max(0, (c.totalCompradoUsd ?? (config.monedaPrincipal === '$' ? c.totalComprado : c.totalComprado / Math.max(config.tasaCambioBsUSD, 0.000001))) - (ventaToDelete.montoTotalUsd ?? (config.monedaPrincipal === '$' ? ventaToDelete.montoTotal : ventaToDelete.montoTotal / Math.max(config.tasaCambioBsUSD, 0.000001)))),
+              totalDeudaUsd: Math.max(0, (c.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? c.totalDeuda : c.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) - (ventaToDelete.montoPendienteUsd ?? (config.monedaPrincipal === '$' ? ventaToDelete.montoPendiente : ventaToDelete.montoPendiente / Math.max(config.tasaCambioBsUSD, 0.000001)))),
             }
           : c
       )
