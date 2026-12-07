@@ -954,6 +954,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       precioVenta,
       precioVentaUsd,
       costoTotalMateriales,
+      costoTotalMaterialesUsd: convertCurrency(costoTotalMateriales, config.monedaPrincipal, '$'),
       costoUnitario,
       gananciaEstimada,
       status: purpose === 'customer_order' ? 'Reservadas' : 'En Venta',
