@@ -54,15 +54,21 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
       setError('Indica la fecha en que se realizó la compra.');
       return;
     }
+    if (validLines.some((line) => !insumos.some((article) => article.id === line.articleId))) {
+      setError('Uno de los insumos seleccionados ya no está disponible. Actualiza la compra.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       try {
         let selectedSupplierId = supplierId || null;
+        let selectedSupplierName: string | null = null;
         if (newSupplierName.trim()) {
           const supplier = addSupplier({ name: newSupplierName, phone: newSupplierPhone, notes: '' });
           selectedSupplierId = supplier.id;
+          selectedSupplierName = supplier.name;
         }
-        const result = addPurchase({ supplierId: selectedSupplierId, currency, purchasedAt: new Date(`${purchaseDate}T12:00:00`).toISOString(), lines: validLines });
+        const result = addPurchase({ supplierId: selectedSupplierId, supplierNameSnapshot: selectedSupplierName, currency, purchasedAt: new Date(`${purchaseDate}T12:00:00`).toISOString(), lines: validLines });
         if (!result.success) {
           setError(result.error || 'No se pudo registrar la compra.');
           return;
