@@ -29,13 +29,18 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   const { editVentaPayment, executeWithAdminAuth, formatMoney, config } = useApp();
 
   const [unidadesPagadas, setUnidadesPagadas] = useState<number>(0);
+  const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
+  const [formError, setFormError] = useState<string | null>(null);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Pago Móvil');
   const [referenciaPago, setReferenciaPago] = useState<string>('');
   const [nota, setNota] = useState<string>('');
 
   useEffect(() => {
     if (venta) {
-      setUnidadesPagadas(venta.unidadesPagadas);
+      const paidIds = venta.paidProductUnitIds ?? (venta.productUnitIds ?? []).slice(0, venta.unidadesPagadas);
+      setPaidProductUnitIds(paidIds);
+      setUnidadesPagadas(venta.productUnitIds?.length ? paidIds.length : venta.unidadesPagadas);
+      setFormError(null);
       setMetodoPago(venta.metodoPago);
       setReferenciaPago(venta.referenciaPago || '');
       setNota(venta.nota || '');
@@ -44,6 +49,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
 
   if (!isOpen || !venta) return null;
 
+  const hasIndividualUnits = (venta.productUnitIds?.length ?? 0) > 0;
   const totalCompradas = venta.cantidadComprada;
   const unidadesSinPagar = Math.max(0, totalCompradas - unidadesPagadas);
   const montoPagado = unidadesPagadas * venta.precioUnitario;
@@ -54,12 +60,17 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
     e.preventDefault();
 
     executeWithAdminAuth(() => {
-      editVentaPayment(venta.id, {
+      const result = editVentaPayment(venta.id, {
         unidadesPagadas,
+        paidProductUnitIds: hasIndividualUnits ? paidProductUnitIds : undefined,
         metodoPago,
         referenciaPago,
         nota,
       });
+      if (!result.success) {
+        setFormError(result.error || 'No se pudo actualizar el pago.');
+        return;
+      }
 
       if (estaCompletamentePagado) {
         confetti({
@@ -101,6 +112,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {formError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">{formError}</div>}
           {/* Resumen del pedido del cliente */}
           <div className="p-3.5 bg-[#FAF7F2] dark:bg-[#261C18] rounded-2xl border border-[#3E2010]/10 space-y-2">
             <div className="flex items-center justify-between text-xs">
@@ -118,66 +130,45 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
             </div>
           </div>
 
-          {/* Selector de Unidades Pagadas */}
+          {/* Selector de unidades pagadas */}
           <div className="space-y-2">
-            <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898] flex items-center justify-between">
-              <span>¿Cuántas unidades ya pagó el cliente?</span>
-              <span className="font-mono text-xs font-bold text-[#3E2010] dark:text-[#E8C39E]">
-                {unidadesPagadas} de {totalCompradas} unids
-              </span>
-            </label>
-
-            {/* Input y Botones de acceso rápido */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <input
-                  type="number"
-                  min={0}
-                  max={totalCompradas}
-                  required
-                  value={unidadesPagadas}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value) || 0;
-                    setUnidadesPagadas(Math.max(0, Math.min(totalCompradas, val)));
-                  }}
-                  className="w-28 py-2.5 px-3 text-center text-lg font-mono font-bold bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                />
-                <div className="flex-1 flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setUnidadesPagadas(totalCompradas)}
-                    className="flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 hover:bg-emerald-100 transition-colors"
-                  >
-                    Pagó Todo ({totalCompradas})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUnidadesPagadas((prev) => Math.min(totalCompradas, prev + 1))}
-                    className="py-2 px-3 rounded-xl text-xs font-semibold bg-[#F1ECE4] dark:bg-[#2A1F1B] text-[#5C3D2E] hover:bg-[#E7DFD4]"
-                  >
-                    +1
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUnidadesPagadas(0)}
-                    className="py-2 px-2.5 rounded-xl text-xs font-semibold bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 border border-red-200 hover:bg-red-100"
-                  >
-                    Debe (0)
-                  </button>
+            {hasIndividualUnits ? (
+              <>
+                <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Selecciona las unidades completas que el cliente ya pagó:</label>
+                <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
+                  {(venta.productUnitIds ?? []).map((unitId) => (
+                    <label key={unitId} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-white dark:hover:bg-[#1E1714]">
+                      <input type="checkbox" checked={paidProductUnitIds.includes(unitId)} onChange={(e) => {
+                        const next = e.target.checked ? [...paidProductUnitIds, unitId] : paidProductUnitIds.filter((id) => id !== unitId);
+                        setPaidProductUnitIds(next);
+                        setUnidadesPagadas(next.length);
+                      }} />
+                      <span className="font-mono">Unidad {unitId.slice(-8).toUpperCase()}</span>
+                      <span className="ml-auto text-[10px] text-[#8C6D58]">Pago completo: {formatMoney(venta.precioUnitario)}</span>
+                    </label>
+                  ))}
                 </div>
-              </div>
-
-              {/* Slider táctil para teléfono o desktop */}
-              <input
-                type="range"
-                min={0}
-                max={totalCompradas}
-                value={unidadesPagadas}
-                onChange={(e) => setUnidadesPagadas(parseInt(e.target.value) || 0)}
-                className="w-full accent-[#3E2010] cursor-pointer"
-              />
-            </div>
-
+                <p className="text-[10px] text-[#8C6D58]">Cada casilla representa el pago completo de una unidad; no se permiten abonos parciales sobre una misma unidad.</p>
+              </>
+            ) : (
+              <>
+                <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898] flex items-center justify-between">
+                  <span>¿Cuántas unidades ya pagó el cliente?</span>
+                  <span className="font-mono text-xs font-bold text-[#3E2010] dark:text-[#E8C39E]">{unidadesPagadas} de {totalCompradas} unids</span>
+                </label>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-3">
+                    <input type="number" min={0} max={totalCompradas} required value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(Math.max(0, Math.min(totalCompradas, parseInt(e.target.value) || 0)))} className="w-28 rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2.5 text-center text-lg font-mono font-bold text-[#2C1810] outline-none focus:border-[#3E2010] dark:bg-[#261C18] dark:text-[#F1EAE4]" />
+                    <div className="flex flex-1 gap-1.5">
+                      <button type="button" onClick={() => setUnidadesPagadas(totalCompradas)} className="flex-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800">Pagó Todo ({totalCompradas})</button>
+                      <button type="button" onClick={() => setUnidadesPagadas((prev) => Math.min(totalCompradas, prev + 1))} className="rounded-xl bg-[#F1ECE4] px-3 py-2 text-xs font-semibold text-[#5C3D2E]">+1</button>
+                      <button type="button" onClick={() => setUnidadesPagadas(0)} className="rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-semibold text-red-700">Debe (0)</button>
+                    </div>
+                  </div>
+                  <input type="range" min={0} max={totalCompradas} value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(parseInt(e.target.value) || 0)} className="w-full cursor-pointer accent-[#3E2010]" />
+                </div>
+              </>
+            )}
             {/* Resumen de estados y montos */}
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl border border-emerald-200 dark:border-emerald-900/40 text-center">
