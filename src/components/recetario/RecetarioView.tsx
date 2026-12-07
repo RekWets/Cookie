@@ -277,6 +277,20 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
                   })()}
                 </div>
 
+                <div className="rounded-lg bg-[#F8F6F2] px-3 py-2 text-[10px] text-[#7A5B49] dark:bg-[#261C18] dark:text-[#C5A898]">
+                  {(() => {
+                    const cost = estimateRecipeCost(receta);
+                    return cost.incomplete ? (
+                      <span>Costo de insumos incompleto: revisa los ingredientes vinculados al inventario.</span>
+                    ) : (
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span>Costo de insumos: <strong className="font-mono">{formatMoney(cost.total)}</strong></span>
+                        <span>Margen bruto estimado: <strong className={`font-mono ${cost.grossMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{formatMoney(cost.grossMargin)}</strong></span>
+                      </div>
+                    );
+                  })()}
+                </div>
+
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => onOpenElaborarModal(receta.id)}
