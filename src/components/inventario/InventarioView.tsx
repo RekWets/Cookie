@@ -177,7 +177,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           <thead>
             <tr className="bg-[#3E2010] text-[#FBF9F6]">
               <th className="py-3 px-4 font-semibold">Insumo</th>
-              <th className="py-3 px-3 font-semibold text-right">Precio Compra</th>
+              <th className="py-3 px-3 font-semibold text-right">Última compra</th>
               <th className="py-3 px-3 font-semibold text-center">Cant. Comprada</th>
               <th className="py-3 px-3 font-semibold text-center">Gastada</th>
               <th className="py-3 px-3 font-semibold text-center">Restante</th>
@@ -377,7 +377,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-[#7A5B49]">
-                  Costo de Compra ({config.monedaPrincipal}):
+                  Costo de esta compra ({config.monedaPrincipal}):
                 </label>
                 <input
                   type="number"
