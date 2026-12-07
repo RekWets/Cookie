@@ -527,6 +527,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return {
       id: `purchase-${crypto.randomUUID()}`,
       supplierId: null,
+      supplierNameSnapshot: insumo.proveedor?.trim() || null,
       purchasedAt: new Date().toISOString(),
       currency,
       exchangeRate,
