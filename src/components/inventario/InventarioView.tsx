@@ -364,7 +364,8 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                           onClick={() => {
                             executeWithAdminAuth(() => {
                               if (confirm(`¿Eliminar el insumo "${item.nombre}"?`)) {
-                                deleteInsumo(item.id);
+                                const result = deleteInsumo(item.id);
+                                if (!result.success) alert(result.error || 'No se pudo eliminar el insumo.');
                               }
                             }, `eliminar el insumo "${item.nombre}"`);
                           }}
@@ -418,7 +419,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                   <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
                     <td className="py-3 px-4 whitespace-nowrap">{new Date(purchase.purchasedAt).toLocaleString('es-VE')}</td>
                     <td className="py-3 px-3">{purchase.supplierId ? (suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? 'Proveedor eliminado') : 'Sin proveedor'}</td>
-                    <td className="py-3 px-3 font-medium">{article?.nombre ?? 'Insumo eliminado'}</td>
+                    <td className="py-3 px-3 font-medium">{article?.nombre ?? line.articleNameSnapshot ?? 'Insumo eliminado'}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.quantity} {line.unit}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.lineTotalUsd.toFixed(2)} $</td>
                     <td className="py-3 px-3 text-right font-mono">{line.lineTotalBs.toFixed(2)} Bs</td>
