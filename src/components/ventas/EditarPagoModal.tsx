@@ -170,14 +170,14 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
                 </label>
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">
-                    <input type="number" min={0} max={totalCompradas} required value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(Math.max(0, Math.min(totalCompradas, parseInt(e.target.value) || 0)))} className="w-28 rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2.5 text-center text-lg font-mono font-bold text-[#2C1810] outline-none focus:border-[#3E2010] dark:bg-[#261C18] dark:text-[#F1EAE4]" />
+                    <input type="number" min={venta.unidadesPagadas} max={totalCompradas} required value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(Math.max(0, Math.min(totalCompradas, parseInt(e.target.value) || 0)))} className="w-28 rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2.5 text-center text-lg font-mono font-bold text-[#2C1810] outline-none focus:border-[#3E2010] dark:bg-[#261C18] dark:text-[#F1EAE4]" />
                     <div className="flex flex-1 gap-1.5">
                       <button type="button" onClick={() => setUnidadesPagadas(totalCompradas)} className="flex-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800">Pagó Todo ({totalCompradas})</button>
                       <button type="button" onClick={() => setUnidadesPagadas((prev) => Math.min(totalCompradas, prev + 1))} className="rounded-xl bg-[#F1ECE4] px-3 py-2 text-xs font-semibold text-[#5C3D2E]">+1</button>
-                      <button type="button" onClick={() => setUnidadesPagadas(0)} className="rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-xs font-semibold text-red-700">Debe (0)</button>
+                      <button type="button" disabled={venta.unidadesPagadas > 0} onClick={() => setUnidadesPagadas(0)} className="rounded-xl border border-red-200 disabled:opacity-30 bg-red-50 px-2.5 py-2 text-xs font-semibold text-red-700">Debe (0)</button>
                     </div>
                   </div>
-                  <input type="range" min={0} max={totalCompradas} value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(parseInt(e.target.value) || 0)} className="w-full cursor-pointer accent-[#3E2010]" />
+                  <input type="range" min={venta.unidadesPagadas} max={totalCompradas} value={unidadesPagadas} onChange={(e) => setUnidadesPagadas(parseInt(e.target.value) || 0)} className="w-full cursor-pointer accent-[#3E2010]" />
                 </div>
               </>
             )}
