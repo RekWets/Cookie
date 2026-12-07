@@ -181,7 +181,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
           precio: precioTotal,
           cantidad: calculo.cantidadTotal,
           gastada: nuevaGastada,
-          restante: Math.max(0, calculo.cantidadTotal - nuevaGastada),
+          restante: insumoToEdit.restante,
           unidad: calculo.unidadPrincipal,
           fechaCaducidad,
           proveedor,
