@@ -1395,60 +1395,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       setPayments((previous) => [paymentRecord, ...previous]);
     }
-    setVentas((prevVentas) =>
-      prevVentas.map((v) => {
-        if (v.id !== ventaId) return v;
+    const totalUnidades = targetSale.cantidadComprada;
+    const validPagadas = Math.max(0, Math.min(totalUnidades, updates.unidadesPagadas));
+    const validSinPagar = Math.max(0, totalUnidades - validPagadas);
+    const newMontoPagado = validPagadas * targetSale.precioUnitario;
+    const newMontoPendiente = validSinPagar * targetSale.precioUnitario;
+    const newMontoPagadoUsd = validPagadas * unitPriceUsd;
+    const newMontoPendienteUsd = validSinPagar * unitPriceUsd;
+    const newStatus: VentaStatus = validSinPagar === totalUnidades ? 'Sin pagar' : validSinPagar > 0 ? 'Debe' : 'Pagado';
+    const diferenciaDeuda = newMontoPendiente - targetSale.montoPendiente;
+    const oldPendingUsd = targetSale.montoPendienteUsd ?? Math.max(0, (targetSale.montoTotalUsd ?? unitPriceUsd * totalUnidades) - (targetSale.montoPagadoUsd ?? unitPriceUsd * targetSale.unidadesPagadas));
+    const diferenciaDeudaUsd = newMontoPendienteUsd - oldPendingUsd;
 
-        const totalUnidades = v.cantidadComprada;
-        const validPagadas = Math.max(0, Math.min(totalUnidades, updates.unidadesPagadas));
-        const validSinPagar = Math.max(0, totalUnidades - validPagadas);
-
-        const newMontoPagado = validPagadas * v.precioUnitario;
-        const newMontoPendiente = validSinPagar * v.precioUnitario;
-        const newMontoPagadoUsd = validPagadas * unitPriceUsd;
-        const newMontoPendienteUsd = validSinPagar * unitPriceUsd;
-
-        let newStatus: VentaStatus = 'Pagado';
-        if (validSinPagar === totalUnidades) {
-          newStatus = 'Sin pagar';
-        } else if (validSinPagar > 0) {
-          newStatus = 'Debe';
+    setClientes((previous) => previous.map((customer) => customer.id === targetSale.clienteId
+      ? {
+          ...customer,
+          totalDeuda: Math.max(0, customer.totalDeuda + diferenciaDeuda),
+          totalDeudaUsd: Math.max(0, (customer.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? customer.totalDeuda : customer.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + diferenciaDeudaUsd),
         }
+      : customer
+    ));
 
-        // Actualizar deuda del cliente en base a la diferencia
-        const diferenciaDeuda = newMontoPendiente - v.montoPendiente;
-        const oldPendingUsd = v.montoPendienteUsd ?? Math.max(0, (v.montoTotalUsd ?? unitPriceUsd * totalUnidades) - (v.montoPagadoUsd ?? unitPriceUsd * v.unidadesPagadas));
-        const diferenciaDeudaUsd = newMontoPendienteUsd - oldPendingUsd;
-        setClientes((prevCli) =>
-          prevCli.map((c) =>
-            c.id === v.clienteId
-              ? {
-                  ...c,
-                  totalDeuda: Math.max(0, c.totalDeuda + diferenciaDeuda),
-                  totalDeudaUsd: Math.max(0, (c.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? c.totalDeuda : c.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + diferenciaDeudaUsd),
-                }
-              : c
-          )
-        );
-
-        return {
-          ...v,
-          unidadesPagadas: validPagadas,
-          paidProductUnitIds: productUnitIds.length > 0 ? paidIds : (v.paidProductUnitIds ?? []),
-          paymentCurrency: newlyPaidCount > 0 ? paymentCurrency : v.paymentCurrency,
-          unidadesSinPagar: validSinPagar,
-          montoPagado: newMontoPagado,
-          montoPendiente: newMontoPendiente,
-          montoPagadoUsd: newMontoPagadoUsd,
-          montoPendienteUsd: newMontoPendienteUsd,
-          status: newStatus,
-          metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : v.metodoPago,
-          referenciaPago:
-            updates.referenciaPago !== undefined ? updates.referenciaPago : v.referenciaPago,
-          nota: updates.nota !== undefined ? updates.nota : v.nota,
-        };
-      })
-    );
+    setVentas((previous) => previous.map((sale) => sale.id === ventaId ? {
+      ...sale,
+      unidadesPagadas: validPagadas,
+      paidProductUnitIds: productUnitIds.length > 0 ? paidIds : (sale.paidProductUnitIds ?? []),
+      paymentCurrency: newlyPaidCount > 0 ? paymentCurrency : sale.paymentCurrency,
+      unidadesSinPagar: validSinPagar,
+      montoPagado: newMontoPagado,
+      montoPendiente: newMontoPendiente,
+      montoPagadoUsd: newMontoPagadoUsd,
+      montoPendienteUsd: newMontoPendienteUsd,
+      status: newStatus,
+      metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : sale.metodoPago,
+      referenciaPago: updates.referenciaPago !== undefined ? updates.referenciaPago : sale.referenciaPago,
+      nota: updates.nota !== undefined ? updates.nota : sale.nota,
+    } : sale));
     return { success: true };
   };
 
