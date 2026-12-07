@@ -1219,6 +1219,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...newVentaData,
       precioUnitarioUsd: priceUsd,
       montoTotalUsd: totalUsd,
+      montoPagadoUsd: priceUsd * newVentaData.unidadesPagadas,
+      montoPendienteUsd: priceUsd * (newVentaData.cantidadComprada - newVentaData.unidadesPagadas),
       paymentCurrency,
       productUnitIds: selectedUnitIds,
       paidProductUnitIds: newVentaData.paidProductUnitIds ?? [],
@@ -1282,6 +1284,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...cli,
           totalComprado: newComprado,
           totalDeuda: Math.max(0, newDeuda),
+          totalCompradoUsd: (cli.totalCompradoUsd ?? 0) + totalUsd,
+          totalDeudaUsd: Math.max(0, (cli.totalDeudaUsd ?? 0) + (newVenta.montoPendienteUsd ?? 0)),
         };
       })
     );
