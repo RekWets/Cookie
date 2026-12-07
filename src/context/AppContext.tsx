@@ -118,6 +118,15 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
+function readStoredValue<T>(key: string, fallback: T): T {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? (JSON.parse(saved) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const STORAGE_KEYS = {
   CONFIG: 'dg_config_v1',
   INSUMOS: 'dg_insumos_v1',
@@ -132,48 +141,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   // Configuración
-  const [config, setConfig] = useState<ConfiguracionApp>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.CONFIG);
-    return saved ? JSON.parse(saved) : initialConfig;
-  });
+  const [config, setConfig] = useState<ConfiguracionApp>(() => readStoredValue(STORAGE_KEYS.CONFIG, initialConfig));
 
   // Insumos
-  const [insumos, setInsumos] = useState<Insumo[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.INSUMOS);
-    return saved ? JSON.parse(saved) : initialInsumos;
-  });
+  const [insumos, setInsumos] = useState<Insumo[]>(() => readStoredValue(STORAGE_KEYS.INSUMOS, initialInsumos));
 
   // Recetas
-  const [recetas, setRecetas] = useState<Receta[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.RECETAS);
-    return saved ? JSON.parse(saved) : initialRecetas;
-  });
+  const [recetas, setRecetas] = useState<Receta[]>(() => readStoredValue(STORAGE_KEYS.RECETAS, initialRecetas));
 
   // Lotes en Venta
-  const [lotes, setLotes] = useState<LoteProducto[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.LOTES);
-    return saved ? JSON.parse(saved) : initialLotes;
-  });
+  const [lotes, setLotes] = useState<LoteProducto[]>(() => readStoredValue(STORAGE_KEYS.LOTES, initialLotes));
 
   // Ventas
-  const [ventas, setVentas] = useState<Venta[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.VENTAS);
-    return saved ? JSON.parse(saved) : initialVentas;
-  });
+  const [ventas, setVentas] = useState<Venta[]>(() => readStoredValue(STORAGE_KEYS.VENTAS, initialVentas));
 
   // Clientes
-  const [clientes, setClientes] = useState<Cliente[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.CLIENTES);
-    return saved ? JSON.parse(saved) : initialClientes;
-  });
+  const [clientes, setClientes] = useState<Cliente[]>(() => readStoredValue(STORAGE_KEYS.CLIENTES, initialClientes));
 
   // UI State
   const [activeNavTab, setActiveNavTab] = useState<string>('ventas');
   const [selectedLoteId, setSelectedLoteId] = useState<string | null>('lote-1');
-  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem(STORAGE_KEYS.DARK_MODE);
-    return saved ? JSON.parse(saved) : false;
-  });
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(() => readStoredValue(STORAGE_KEYS.DARK_MODE, false));
 
   // Admin PIN Auth State
   const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(false);
@@ -268,26 +256,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Guardar en localStorage
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.CONFIG, JSON.stringify(config));
   }, [config]);
 
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.INSUMOS, JSON.stringify(insumos));
   }, [insumos]);
 
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.RECETAS, JSON.stringify(recetas));
   }, [recetas]);
 
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.LOTES, JSON.stringify(lotes));
   }, [lotes]);
 
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.VENTAS, JSON.stringify(ventas));
   }, [ventas]);
 
   useEffect(() => {
+    if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.CLIENTES, JSON.stringify(clientes));
   }, [clientes]);
 
