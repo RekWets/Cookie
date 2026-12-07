@@ -451,6 +451,36 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
         </div>
       )}
 
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-display font-bold text-lg text-[#2C1810] dark:text-[#F1EAE4]">Ajustes de existencia física</h2>
+          <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Historial separado del consumo de producción. Los ajustes no cambian las compras ni las cantidades gastadas.</p>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-[#3E2010]/15 bg-white shadow-2xs dark:border-[#38261E] dark:bg-[#1E1613]">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead><tr className="bg-[#F1ECE4] text-[#5C3D2E] dark:bg-[#2A1F1B] dark:text-[#E5D5C9]">
+              <th className="px-4 py-3">Fecha</th><th className="px-3 py-3">Insumo</th><th className="px-3 py-3 text-right">Anterior</th><th className="px-3 py-3 text-right">Contado</th><th className="px-3 py-3 text-right">Diferencia</th><th className="px-4 py-3">Motivo</th>
+            </tr></thead>
+            <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
+              {inventoryMovements.length === 0 ? (
+                <tr><td colSpan={6} className="py-7 text-center text-[#8C6D58]">Todavía no hay ajustes físicos.</td></tr>
+              ) : inventoryMovements.slice(0, 20).map((movement) => {
+                const article = insumos.find((item) => item.id === movement.articleId);
+                const unit = article?.unidad ?? '';
+                return <tr key={movement.id} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
+                  <td className="whitespace-nowrap px-4 py-3">{new Date(movement.occurredAt).toLocaleString('es-VE')}</td>
+                  <td className="px-3 py-3 font-medium">{movement.articleNameSnapshot}</td>
+                  <td className="px-3 py-3 text-right font-mono">{movement.previousRemaining} {unit}</td>
+                  <td className="px-3 py-3 text-right font-mono">{movement.countedRemaining} {unit}</td>
+                  <td className={`px-3 py-3 text-right font-mono font-semibold ${movement.difference < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{movement.difference > 0 ? '+' : ''}{movement.difference.toFixed(3)} {unit}</td>
+                  <td className="px-4 py-3">{movement.reason}</td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <CompraModal isOpen={purchaseModalOpen} onClose={() => setPurchaseModalOpen(false)} />
 
       {/* Reabastecer Quick Modal */}
