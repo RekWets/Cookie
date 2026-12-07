@@ -264,7 +264,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
               <div className="flex items-center gap-2 mt-1 text-[11px] text-[#8C6D58]">
                 <span>Base: {receta.porcionesBase} porciones</span>
                 <span>•</span>
-                <span>Precio venta: {formatMoney(receta.precioSugeridoVenta)}</span>
+                <span>Precio venta: {formatMoney(receta.precioSugeridoVentaUsd ?? (config.monedaPrincipal === '$' ? receta.precioSugeridoVenta : receta.precioSugeridoVenta / Math.max(config.tasaCambioBsUSD, 0.000001)), '$')}</span>
               </div>
             </div>
           </div>
