@@ -97,6 +97,7 @@ export interface SupplierRecord extends IdentifiedRecord {
 export interface InventoryMovement extends IdentifiedRecord {
   articleId: string;
   articleNameSnapshot: string;
+  unit: string;
   previousRemaining: number;
   countedRemaining: number;
   difference: number;
