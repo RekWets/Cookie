@@ -865,6 +865,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                       Pagadas: {(venta.paidProductUnitIds ?? []).map((id) => id.slice(-6).toUpperCase()).join(', ')}
                                     </span>
                                   )}
+                                  {(venta.productUnitIds?.length ?? 0) > (venta.paidProductUnitIds?.length ?? 0) && (
+                                    <span className="block max-w-xs truncate text-[9px] font-normal text-amber-700">
+                                      Pendientes: {(venta.productUnitIds ?? []).filter((id) => !(venta.paidProductUnitIds ?? []).includes(id)).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-3 px-3 text-center font-mono font-medium">
                                   {venta.cantidadComprada}
