@@ -855,6 +855,16 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                       {venta.nota}
                                     </span>
                                   )}
+                                  {(venta.productUnitIds?.length ?? 0) > 0 && (
+                                    <span className="mt-1 block max-w-xs truncate text-[9px] font-normal text-[#8C6D58]">
+                                      Unidades: {(venta.productUnitIds ?? []).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
+                                  {(venta.paidProductUnitIds?.length ?? 0) > 0 && (
+                                    <span className="block max-w-xs truncate text-[9px] font-normal text-emerald-700">
+                                      Pagadas: {(venta.paidProductUnitIds ?? []).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-3 px-3 text-center font-mono font-medium">
                                   {venta.cantidadComprada}
