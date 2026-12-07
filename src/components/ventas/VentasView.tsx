@@ -955,7 +955,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                               `¿Eliminar la venta de ${venta.cantidadComprada}x a ${venta.clienteNombre}?`
                                             )
                                           ) {
-                                            deleteVenta(venta.id);
+                                            const result = deleteVenta(venta.id);
+                                            if (!result.success) window.alert(result.error || 'No se pudo eliminar la venta.');
                                           }
                                         }, `eliminar la venta de ${venta.clienteNombre}`);
                                       }}
