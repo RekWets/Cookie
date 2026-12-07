@@ -1030,6 +1030,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { success: false, error: 'No hay suficientes unidades individuales disponibles para completar esta venta.' };
       }
       selectedUnitIds = selectedRecords.map((record) => record.id);
+      const paidIds = newVentaData.paidProductUnitIds ?? [];
+      if (paidIds.length !== newVentaData.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !selectedUnitIds.includes(id))) {
+        return { success: false, error: 'Selecciona exactamente qué unidades de esta venta quedan pagadas.' };
+      }
     }
     const now = new Date();
     const fechaTexto = `${now.toLocaleDateString('es-VE')} - ${now.toLocaleTimeString('es-VE', {
@@ -1040,6 +1044,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newVenta: Venta = {
       ...newVentaData,
       productUnitIds: selectedUnitIds,
+      paidProductUnitIds: newVentaData.paidProductUnitIds ?? [],
       id: `ven-${crypto.randomUUID()}`,
       fecha: now.toISOString(),
       fechaTexto,
