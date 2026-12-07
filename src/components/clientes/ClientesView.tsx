@@ -72,15 +72,15 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
       const matchDebt = filterDebtOnly ? getCustomerDebtMain(c) > 0 : true;
       return matchSearch && matchDebt;
     });
-  }, [clientes, searchTerm, filterDebtOnly]);
+  }, [clientes, searchTerm, filterDebtOnly, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   const totalDeudaGeneral = useMemo(() => {
     return clientes.reduce((sum, c) => sum + getCustomerDebtMain(c), 0);
-  }, [clientes]);
+  }, [clientes, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   const totalVentasGeneral = useMemo(() => {
     return clientes.reduce((sum, c) => sum + getCustomerPurchasesMain(c), 0);
-  }, [clientes]);
+  }, [clientes, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   return (
     <div className="flex-1 flex flex-col lg:flex-row h-full overflow-hidden bg-[#FBF9F6] dark:bg-[#150F0D]">
