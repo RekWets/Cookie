@@ -83,6 +83,10 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     return convertUnit(ingredient.cantidad, ingredient.unidad, article.unidad) * article.costoPorUnidadBase;
   };
   const recipeIngredientCost = ingredientes.reduce((sum, ingredient) => sum + ingredientCost(ingredient), 0);
+  const recipeCostIncomplete = ingredientes.some((ingredient) => {
+    const article = insumos.find((item) => item.id === ingredient.insumoId);
+    return !article || !unitsCompatible(ingredient.unidad, article.unidad);
+  });
   const recipeCostPerPortion = porcionesBase > 0 ? recipeIngredientCost / porcionesBase : 0;
   const estimatedRevenue = porcionesBase * precioSugeridoVenta;
   const estimatedGrossProfit = estimatedRevenue - recipeIngredientCost;
@@ -454,6 +458,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-[#3E2010]/15 bg-[#F6EFE9] p-3 dark:bg-[#2A1F1B]">
+            {recipeCostIncomplete && <p role="alert" className="col-span-2 sm:col-span-4 text-[10px] font-semibold text-red-600">No se puede calcular el costo completo: revisa los ingredientes sin insumo asociado o con unidades incompatibles.</p>}
             <div><span className="block text-[10px] text-[#8C6D58]">Costo de insumos</span><strong className="font-mono text-sm">{recipeIngredientCost.toFixed(2)} {config.monedaPrincipal}</strong></div>
             <div><span className="block text-[10px] text-[#8C6D58]">Costo por porción</span><strong className="font-mono text-sm">{recipeCostPerPortion.toFixed(2)} {config.monedaPrincipal}</strong></div>
             <div><span className="block text-[10px] text-[#8C6D58]">Ingreso potencial</span><strong className="font-mono text-sm">{estimatedRevenue.toFixed(2)} {config.monedaPrincipal}</strong></div>
