@@ -1192,6 +1192,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setInsumos(initialInsumos);
     setRecetas(initialRecetas);
     setLotes(initialLotes);
+    setProductionRecords([]);
     setVentas(initialVentas);
     setClientes(initialClientes);
     setPurchases([]);
@@ -1207,6 +1208,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       insumos,
       recetas,
       lotes,
+      productionRecords,
       ventas,
       clientes,
       purchases,
@@ -1224,6 +1226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.insumos) setInsumos(parsed.insumos);
         if (parsed.recetas) setRecetas(parsed.recetas);
         if (parsed.lotes) setLotes(parsed.lotes);
+        if (Array.isArray(parsed.productionRecords)) setProductionRecords(parsed.productionRecords);
         if (parsed.ventas) setVentas(parsed.ventas);
         if (parsed.clientes) setClientes(parsed.clientes);
         if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
