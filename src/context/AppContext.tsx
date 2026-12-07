@@ -61,7 +61,7 @@ interface AppContextType {
   // Operaciones Insumos
   addInsumo: (insumo: Omit<Insumo, 'id' | 'gastada' | 'restante' | 'status' | 'createdAt'>, purchaseCurrency?: 'USD' | 'VES') => void;
   updateInsumo: (insumo: Insumo) => void;
-  deleteInsumo: (id: string) => void;
+  deleteInsumo: (id: string) => { success: boolean; error?: string };
   restockInsumo: (id: string, additionalAmount: number, additionalCost: number, purchaseCurrency?: 'USD' | 'VES') => void;
 
   // Operaciones Recetas
@@ -464,7 +464,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quantity: number,
     totalCost: number,
     unit: Insumo['unidad'],
-    currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES'
+    currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES',
+    articleNameSnapshot = ''
   ): PurchaseRecord => {
     const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
     const totalUsd = currency === 'USD' ? totalCost : totalCost / exchangeRate;
@@ -480,6 +481,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       totalBs,
       lines: [{
         articleId,
+        articleNameSnapshot,
         quantity,
         unit,
         unitPriceUsd: quantity > 0 ? totalUsd / quantity : 0,
@@ -526,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setInsumos((prev) => [newInsumo, ...prev]);
     setPurchases((prev) => [
-      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency),
+      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency, newInsumo.nombre),
       ...prev,
     ]);
   };
@@ -554,8 +556,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const deleteInsumo = (id: string) => {
+  const deleteInsumo = (id: string): { success: boolean; error?: string } => {
+    const usedByRecipe = recetas.find((recipe) => recipe.ingredientes.some((ingredient) => ingredient.insumoId === id));
+    if (usedByRecipe) {
+      return { success: false, error: 'No se puede eliminar: el insumo está utilizado en la receta ' + usedByRecipe.nombre + '. Primero edita esa receta.' };
+    }
     setInsumos((prev) => prev.filter((item) => item.id !== id));
+    return { success: true };
   };
 
   const restockInsumo = (
@@ -570,7 +577,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const currentItem = insumos.find((item) => item.id === id);
     if (!currentItem) return;
 
-    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency);
+    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency, currentItem.nombre);
     const purchaseCostInMainCurrency = convertPurchaseAmountToMainCurrency(additionalCost, purchaseCurrency);
     setPurchases((prev) => [purchase, ...prev]);
     setInsumos((prev) =>
@@ -644,7 +651,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       totalUsd: lines.reduce((sum, line) => sum + line.totalUsd, 0),
       totalBs: lines.reduce((sum, line) => sum + line.totalBs, 0),
       lines: lines.map(({ article, quantity, totalUsd, totalBs, unitPriceUsd, unitPriceBs }) => ({
-        articleId: article.id, quantity, unit: article.unidad, unitPriceUsd, unitPriceBs,
+        articleId: article.id, articleNameSnapshot: article.nombre, quantity, unit: article.unidad, unitPriceUsd, unitPriceBs,
         lineTotalUsd: totalUsd, lineTotalBs: totalBs,
       })),
     };
