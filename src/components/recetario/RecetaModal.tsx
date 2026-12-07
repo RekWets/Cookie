@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Receta, IngredienteReceta, UnitType } from '../../types';
+import { Receta, IngredienteReceta, UnitType, EscalaReceta } from '../../types';
 import {
   X,
   Plus,
@@ -45,6 +45,9 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     recetaToEdit ? recetaToEdit.precioSugeridoVenta : 15.0
   );
   const [descripcion, setDescripcion] = useState(recetaToEdit?.descripcion || '');
+  const [escalas, setEscalas] = useState<EscalaReceta[]>(recetaToEdit?.escalas || []);
+  const [nuevaEscalaEtiqueta, setNuevaEscalaEtiqueta] = useState('');
+  const [nuevoMultiplicador, setNuevoMultiplicador] = useState(1.5);
 
   // Builder de Ingredientes
   const [ingredientes, setIngredientes] = useState<IngredienteReceta[]>(
@@ -63,11 +66,21 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     setPorcionesBase(recetaToEdit?.porcionesBase || 24);
     setPrecioSugeridoVenta(recetaToEdit?.precioSugeridoVenta ?? 15);
     setDescripcion(recetaToEdit?.descripcion || '');
+    setEscalas(recetaToEdit?.escalas?.length ? recetaToEdit.escalas : [
+      { id: 'esc-1', etiqueta: '1x Estándar', multiplicador: 1, porciones: recetaToEdit?.porcionesBase || 24 },
+      { id: 'esc-2', etiqueta: '2x Doble', multiplicador: 2, porciones: (recetaToEdit?.porcionesBase || 24) * 2 },
+    ]);
+    setNuevaEscalaEtiqueta('');
+    setNuevoMultiplicador(1.5);
     setIngredientes(recetaToEdit?.ingredientes || []);
     setSelectedInsumoId(insumos[0]?.id || '');
     setIngredienteCantidad(1);
     setIngredienteUnidad(insumos[0]?.unidad || 'kg');
   }, [isOpen, recetaToEdit]);
+
+  useEffect(() => {
+    setEscalas((previous) => previous.map((scale) => ({ ...scale, porciones: Math.round(porcionesBase * scale.multiplicador) })));
+  }, [porcionesBase]);
 
   const selectedInsumo = insumos.find((item) => item.id === selectedInsumoId);
   const ingredientUnitOptions: UnitType[] = selectedInsumo
@@ -120,6 +133,25 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
     setIngredientes((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const handleAddEscala = () => {
+    if (!Number.isFinite(nuevoMultiplicador) || nuevoMultiplicador <= 0) {
+      alert('El multiplicador de la escala debe ser mayor que cero.');
+      return;
+    }
+    if (escalas.some((scale) => Math.abs(scale.multiplicador - nuevoMultiplicador) < 0.000001)) {
+      alert('Ya existe una escala con ese multiplicador.');
+      return;
+    }
+    const etiqueta = nuevaEscalaEtiqueta.trim() || `${nuevoMultiplicador}x`;
+    setEscalas((previous) => [...previous, {
+      id: `scale-${crypto.randomUUID()}`,
+      etiqueta,
+      multiplicador: nuevoMultiplicador,
+      porciones: Math.round(porcionesBase * nuevoMultiplicador),
+    }]);
+    setNuevaEscalaEtiqueta('');
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nombre.trim()) {
@@ -130,7 +162,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
       alert('Por favor agrega al menos un ingrediente para la receta');
       return;
     }
-    if (!Number.isFinite(porcionesBase) || porcionesBase <= 0 || !Number.isFinite(precioSugeridoVenta) || precioSugeridoVenta < 0) {
+    if (!Number.isFinite(porcionesBase) || porcionesBase <= 0 || !Number.isFinite(precioSugeridoVenta) || precioSugeridoVenta < 0 || escalas.length === 0 || escalas.some((scale) => !Number.isFinite(scale.multiplicador) || scale.multiplicador <= 0)) {
       alert('Revisa el rendimiento y el precio de venta de la receta.');
       return;
     }
@@ -159,6 +191,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           precioSugeridoVenta,
           descripcion,
           ingredientes: ingredientesActualizados,
+          escalas,
         });
       } else {
         addReceta({
@@ -170,10 +203,8 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           precioSugeridoVenta,
           descripcion,
           ingredientes: ingredientesActualizados,
-          escalas: [
-            { id: 'esc-1', etiqueta: '1x Estándar', multiplicador: 1.0, porciones: porcionesBase },
-            { id: 'esc-2', etiqueta: '2x Doble', multiplicador: 2.0, porciones: porcionesBase * 2 },
-          ],
+          escalas,
+        });
         });
       }
       onClose();
@@ -320,6 +351,28 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
                 onChange={(e) => setPrecioSugeridoVenta(parseFloat(e.target.value) || 0)}
                 className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-mono font-medium"
               />
+            </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-xs font-bold text-[#2C1810] dark:text-[#F1EAE4]">Escalas de producción</h4>
+              <span className="text-[10px] text-[#8C6D58]">Multiplicadores reutilizables</span>
+            </div>
+            <div className="space-y-2">
+              {escalas.map((scale, index) => (
+                <div key={scale.id} className="grid grid-cols-[minmax(0,1fr)_5rem_auto_auto] items-center gap-2">
+                  <input aria-label="Nombre de escala" value={scale.etiqueta} onChange={(e) => setEscalas((previous) => previous.map((item, i) => i === index ? { ...item, etiqueta: e.target.value } : item))} className="min-w-0 rounded-lg border border-[#3E2010]/20 bg-white px-2 py-1.5 text-xs dark:bg-[#1E1714]" />
+                  <input aria-label="Multiplicador" type="number" min="0.01" step="0.01" value={scale.multiplicador} onChange={(e) => { const value = Number(e.target.value); setEscalas((previous) => previous.map((item, i) => i === index ? { ...item, multiplicador: value, porciones: Math.round(porcionesBase * value) } : item)); }} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-1.5 text-xs dark:bg-[#1E1714]" />
+                  <span className="whitespace-nowrap text-[10px] text-[#8C6D58]">{scale.porciones} porciones</span>
+                  <button type="button" disabled={escalas.length === 1} onClick={() => setEscalas((previous) => previous.filter((_, i) => i !== index))} className="rounded-lg p-1.5 text-red-500 disabled:opacity-30" aria-label="Eliminar escala"><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-[minmax(0,1fr)_5rem_auto] gap-2">
+              <input value={nuevaEscalaEtiqueta} onChange={(e) => setNuevaEscalaEtiqueta(e.target.value)} placeholder="Nueva escala (ej. 3x)" className="min-w-0 rounded-lg border border-[#3E2010]/20 bg-white px-2 py-1.5 text-xs dark:bg-[#1E1714]" />
+              <input type="number" min="0.01" step="0.01" value={nuevoMultiplicador} onChange={(e) => setNuevoMultiplicador(Number(e.target.value))} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-1.5 text-xs dark:bg-[#1E1714]" />
+              <button type="button" onClick={handleAddEscala} className="inline-flex items-center gap-1 rounded-lg bg-[#3E2010] px-2.5 py-1.5 text-[10px] font-semibold text-white"><Plus className="h-3 w-3" />Añadir</button>
             </div>
           </div>
 
