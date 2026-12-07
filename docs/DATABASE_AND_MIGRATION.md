@@ -24,6 +24,7 @@
 - El alta inicial de un insumo y cada reabastecimiento generan un registro histórico con fecha, cantidad, unidad, moneda original, tasa aplicada y equivalentes USD/Bs.
 - El inventario muestra los últimos 20 movimientos de compra con los importes históricos y la tasa de cada operación; eliminar el insumo no borra su registro histórico.
 - Los respaldos JSON incluyen el historial de compras y aceptan archivos anteriores sin ese campo.
+- La copia de compatibilidad de compras en `localStorage` también participa en la migración segura si se reconstruye la base IndexedDB.
 - El vínculo a proveedores aún no está implementado: por ahora `supplierId` se guarda como `null` y no se ofrece gestión de proveedores en la interfaz.
 - `localStorage` se conserva como respaldo compatible; las escrituras de respaldo esperan a que la validación y la carga inicial terminen.
 - La interfaz espera a que el almacenamiento esté listo. Si la migración detecta datos inválidos o IndexedDB falla, muestra un error y no permite operar sobre un estado parcial.
