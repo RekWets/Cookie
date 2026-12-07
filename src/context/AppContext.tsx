@@ -10,7 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
-import type { EquipmentRecord, ExpenseRecord, InventoryMovement, ProductionPlan, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
+import type { EquipmentRecord, ExpenseRecord, InventoryMovement, PaymentRecord, ProductionPlan, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -32,6 +32,7 @@ interface AppContextType {
   lotes: LoteProducto[];
   productionRecords: ProductionRecord[];
   expenses: ExpenseRecord[];
+  payments: PaymentRecord[];
   equipment: EquipmentRecord[];
   productionPlans: ProductionPlan[];
   ventas: Venta[];
@@ -160,6 +161,7 @@ const STORAGE_KEYS = {
   DARK_MODE: 'dg_dark_mode_v1',
   EXPENSES: 'dg_expenses_v1',
   EQUIPMENT: 'dg_equipment_v1',
+  PAYMENTS: 'dg_payments_v1',
   PRODUCTION_PLANS: 'dg_production_plans_v1',
 };
 
@@ -179,6 +181,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [lotes, setLotes] = useState<LoteProducto[]>(() => readStoredValue(STORAGE_KEYS.LOTES, initialLotes));
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>(() => readStoredValue('dg_production_records_v1', []));
   const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => readStoredValue(STORAGE_KEYS.EXPENSES, []));
+  const [payments, setPayments] = useState<PaymentRecord[]>(() => readStoredValue(STORAGE_KEYS.PAYMENTS, []));
   const [equipment, setEquipment] = useState<EquipmentRecord[]>(() => readStoredValue(STORAGE_KEYS.EQUIPMENT, []));
   const [productionPlans, setProductionPlans] = useState<ProductionPlan[]>(() => readStoredValue(STORAGE_KEYS.PRODUCTION_PLANS, []));
 
@@ -341,6 +344,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
   }, [storageReady, expenses]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+  }, [storageReady, payments]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -1408,6 +1416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLotes(initialLotes);
     setProductionRecords([]);
     setExpenses([]);
+    setPayments([]);
     setEquipment([]);
     setProductionPlans([]);
     setVentas(initialVentas);
@@ -1427,6 +1436,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lotes,
       productionRecords,
       expenses,
+      payments,
       equipment,
       productionPlans,
       ventas,
@@ -1448,6 +1458,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.lotes) setLotes(parsed.lotes);
         if (Array.isArray(parsed.productionRecords)) setProductionRecords(parsed.productionRecords);
         if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
+        if (Array.isArray(parsed.payments)) setPayments(parsed.payments);
         if (Array.isArray(parsed.equipment)) setEquipment(parsed.equipment);
         if (Array.isArray(parsed.productionPlans)) setProductionPlans(parsed.productionPlans);
         if (parsed.ventas) setVentas(parsed.ventas);
@@ -1504,6 +1515,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lotes,
         productionRecords,
         expenses,
+        payments,
         equipment,
         productionPlans,
         ventas,
