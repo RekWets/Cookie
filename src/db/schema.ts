@@ -107,6 +107,8 @@ export interface InventoryMovement extends IdentifiedRecord {
 
 export interface PurchaseRecord extends IdentifiedRecord {
   supplierId: string | null;
+  /** Nombre preservado para consultar el historial aunque el proveedor sea eliminado. */
+  supplierNameSnapshot?: string | null;
   purchasedAt: string;
   currency: 'USD' | 'VES';
   exchangeRate: number;
