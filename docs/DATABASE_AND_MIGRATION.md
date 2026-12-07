@@ -8,6 +8,7 @@
 - Identificar los cambios por dispositivo y operación para evitar aplicarlos dos veces.
 - Compras en USD o Bs, mostradas en ambas monedas con la tasa vigente al registrar la operación.
 - Cada compra suma cantidad; el artículo conserva el precio unitario de la compra más reciente. No FIFO ni promedio ponderado.
+- La acción de reabastecimiento del inventario suma la nueva cantidad, pero reemplaza el costo unitario vigente por el de la última compra; no mezcla el costo anterior.
 - Cada unidad de producto terminado se registrará individualmente.
 - La producción puede continuar aunque el saldo teórico de un ingrediente quede negativo.
 - Los lotes conservarán instantáneas de cantidades y costos para preservar el costo histórico.
