@@ -1,0 +1,107 @@
+/**
+ * Esquema local de Cookie.
+ *
+ * La base local usa IndexedDB. Google Drive será la fuente central de sincronización,
+ * pero ningún módulo debe escribir directamente en archivos de Drive.
+ */
+
+export const COOKIE_DB_NAME = 'cookie-local';
+export const COOKIE_DB_VERSION = 1;
+
+export const COOKIE_STORES = {
+  config: 'config',
+  articles: 'articles',
+  suppliers: 'suppliers',
+  purchases: 'purchases',
+  inventoryMovements: 'inventoryMovements',
+  recipes: 'recipes',
+  productionPlans: 'productionPlans',
+  productionBatches: 'productionBatches',
+  customers: 'customers',
+  sales: 'sales',
+  payments: 'payments',
+  expenses: 'expenses',
+  exchangeRates: 'exchangeRates',
+  activities: 'activities',
+  syncOperations: 'syncOperations',
+  syncMetadata: 'syncMetadata',
+} as const;
+
+export type CookieStoreName = (typeof COOKIE_STORES)[keyof typeof COOKIE_STORES];
+
+export interface IdentifiedRecord {
+  id: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SyncOperation extends IdentifiedRecord {
+  id: string;
+  deviceId: string;
+  entity: CookieStoreName;
+  entityId: string;
+  action: 'create' | 'update' | 'delete';
+  payload: unknown;
+  occurredAt: string;
+  syncStatus: 'pending' | 'synced' | 'conflict';
+  syncedAt?: string;
+}
+
+export interface SyncMetadata {
+  key: string;
+  value: string;
+  updatedAt: string;
+}
+
+export interface MoneySnapshot {
+  amountUsd: number;
+  amountBs: number;
+  exchangeRate: number;
+  currencyPaid?: 'USD' | 'VES';
+}
+
+/**
+ * Cada registro de producción representa una unidad terminada individual.
+ * Para tres tortas se crean tres registros, aunque compartan receta y fecha.
+ */
+export interface ProductionRecord extends IdentifiedRecord {
+  recipeId: string;
+  productName: string;
+  quantity: 1;
+  purpose: 'stock' | 'customer_order';
+  customerId: string | null;
+  customerNameSnapshot: string | null;
+  deliveryDate: string | null;
+  ingredientsSnapshot: Array<{
+    articleId: string;
+    articleName: string;
+    quantity: number;
+    unit: string;
+    unitCostUsd: number;
+    totalCostUsd: number;
+  }>;
+  totalCostUsd: number;
+  status: 'available' | 'sold' | 'wasted';
+}
+
+/**
+ * Las compras guardan la moneda y tasa originales. El artículo mantiene
+ * el precio vigente de la compra más reciente, no un promedio ponderado.
+ */
+export interface PurchaseRecord extends IdentifiedRecord {
+  supplierId: string | null;
+  purchasedAt: string;
+  currency: 'USD' | 'VES';
+  exchangeRate: number;
+  totalUsd: number;
+  totalBs: number;
+  lines: Array<{
+    articleId: string;
+    quantity: number;
+    unit: string;
+    unitPriceUsd: number;
+    unitPriceBs: number;
+    lineTotalUsd: number;
+    lineTotalBs: number;
+  }>;
+}
