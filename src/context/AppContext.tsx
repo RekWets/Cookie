@@ -948,6 +948,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unidadesRestantes: purpose === 'customer_order' ? 0 : unidadesReales,
       unidadesReservadas: purpose === 'customer_order' ? unidadesReales : 0,
       precioVenta,
+      precioVentaUsd: convertCurrency(precioVenta, config.monedaPrincipal, '$'),
       costoTotalMateriales,
       costoUnitario,
       gananciaEstimada,
@@ -981,6 +982,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       }),
       totalCostUsd: unitCostUsd,
+      salePriceUsd: newLote.precioVentaUsd ?? 0,
       status: purpose === 'customer_order' ? 'reserved' : 'available',
       createdAt: now.toISOString(),
     }));
@@ -1200,7 +1202,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (newVentaData.unidadesPagadas > 0 && (!Number.isFinite(exchangeRateAtPayment) || exchangeRateAtPayment <= 0)) {
       return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
     }
-    const priceUsd = config.monedaPrincipal === '$' ? newVentaData.precioUnitario : newVentaData.precioUnitario / Math.max(exchangeRateAtPayment, 0.000001);
+    const saleBatch = lotes.find((batch) => batch.id === newVentaData.loteId);
+    const priceUsd = saleBatch?.precioVentaUsd ?? (config.monedaPrincipal === '$' ? newVentaData.precioUnitario : newVentaData.precioUnitario / Math.max(exchangeRateAtPayment, 0.000001));
     const totalUsd = priceUsd * newVentaData.cantidadComprada;
     const paymentCurrency = newVentaData.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
     const newVenta: Venta = {
