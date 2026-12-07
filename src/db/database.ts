@@ -207,3 +207,53 @@ export async function replaceAllRecords<T extends IdentifiedRecord>(
 
   await done;
 }
+
+
+type ApplicationSnapshot = {
+  config: IdentifiedRecord;
+  articles: IdentifiedRecord[];
+  recipes: IdentifiedRecord[];
+  productionBatches: IdentifiedRecord[];
+  sales: IdentifiedRecord[];
+  customers: IdentifiedRecord[];
+};
+
+let snapshotWriteQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Guarda las seis colecciones principales en una única transacción IndexedDB.
+ * Las escrituras se serializan para que una actualización anterior no termine
+ * sobrescribiendo una más reciente.
+ */
+export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promise<void> {
+  const write = () => runCookieTransaction(
+    [
+      COOKIE_STORES.config,
+      COOKIE_STORES.articles,
+      COOKIE_STORES.recipes,
+      COOKIE_STORES.productionBatches,
+      COOKIE_STORES.sales,
+      COOKIE_STORES.customers,
+    ],
+    (stores) => {
+      const collections: Array<[CookieStoreName, IdentifiedRecord[]]> = [
+        [COOKIE_STORES.config, [snapshot.config]],
+        [COOKIE_STORES.articles, snapshot.articles],
+        [COOKIE_STORES.recipes, snapshot.recipes],
+        [COOKIE_STORES.productionBatches, snapshot.productionBatches],
+        [COOKIE_STORES.sales, snapshot.sales],
+        [COOKIE_STORES.customers, snapshot.customers],
+      ];
+
+      for (const [name, records] of collections) {
+        const store = stores[name];
+        if (!store) throw new Error(`No se pudo abrir el almacén ${name}.`);
+        store.clear();
+        for (const record of records) store.put(record);
+      }
+    }
+  );
+
+  snapshotWriteQueue = snapshotWriteQueue.catch(() => undefined).then(write);
+  return snapshotWriteQueue;
+}
