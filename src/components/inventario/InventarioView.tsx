@@ -49,12 +49,24 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   const [adjustError, setAdjustError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | InsumoStatus>('Todos');
+  const [purchaseHistorySearch, setPurchaseHistorySearch] = useState('');
+  const [showAllPurchases, setShowAllPurchases] = useState(false);
 
   // Modal / Prompt de Reabastecimiento
   const [restockModalItem, setRestockModalItem] = useState<Insumo | null>(null);
   const [restockAmount, setRestockAmount] = useState<number>(5);
   const [restockCost, setRestockCost] = useState<number>(50);
   const [restockCurrency, setRestockCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
+
+  const filteredPurchases = useMemo(() => {
+    const term = purchaseHistorySearch.trim().toLocaleLowerCase();
+    if (!term) return purchases;
+    return purchases.filter((purchase) => {
+      const supplierName = suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? '';
+      const articleNames = purchase.lines.map((line) => insumos.find((item) => item.id === line.articleId)?.nombre ?? '').join(' ');
+      return supplierName.toLocaleLowerCase().includes(term) || articleNames.toLocaleLowerCase().includes(term);
+    });
+  }, [purchases, suppliers, insumos, purchaseHistorySearch]);
 
   // Stats
   const stats = useMemo(() => {
@@ -373,12 +385,16 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 
       {/* Historial de compras: conserva la moneda y tasa originales de cada operación. */}
       <section className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-display font-bold text-lg text-[#2C1810] dark:text-[#F1EAE4]">Historial de compras</h2>
-            <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Últimos 20 registros. Los importes históricos no cambian cuando se actualiza la tasa.</p>
+            <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Consulta proveedor, insumos, importes originales y tasa aplicada.</p>
           </div>
-          <span className="text-[11px] text-[#8C6D58]">{purchases.length} compras registradas</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={purchaseHistorySearch} onChange={(e) => setPurchaseHistorySearch(e.target.value)} placeholder="Buscar proveedor o insumo..." className="min-w-48 rounded-lg border border-[#3E2010]/20 bg-white px-3 py-2 text-xs dark:bg-[#1E1613]" />
+            <button type="button" onClick={() => setShowAllPurchases((value) => !value)} className="rounded-lg border border-[#3E2010]/20 px-3 py-2 text-xs font-semibold text-[#5C3D2E] dark:text-[#E8C39E]">{showAllPurchases ? 'Ver últimos 20' : 'Ver todo'}</button>
+            <span className="text-[11px] text-[#8C6D58]">{filteredPurchases.length} compras</span>
+          </div>
         </div>
         <div className="overflow-x-auto rounded-2xl border border-[#3E2010]/15 dark:border-[#38261E] bg-white dark:bg-[#1E1613] shadow-2xs">
           <table className="w-full text-left text-xs border-collapse">
@@ -394,9 +410,9 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
-              {purchases.length === 0 ? (
+              {filteredPurchases.length === 0 ? (
                 <tr><td colSpan={7} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
-              ) : purchases.slice(0, 20).flatMap((purchase) => purchase.lines.map((line, index) => {
+              ) : (showAllPurchases ? filteredPurchases : filteredPurchases.slice(0, 20)).flatMap((purchase) => purchase.lines.map((line, index) => {
                 const article = insumos.find((item) => item.id === line.articleId);
                 return (
                   <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
