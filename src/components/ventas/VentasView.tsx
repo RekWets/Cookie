@@ -150,7 +150,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
       const montoPendiente = (cantidadComprada - pagadas) * precioUnit;
       const unidadesSinPagar = cantidadComprada - pagadas;
 
-      addVenta({
+      const saleResult = addVenta({
         loteId: currentLote.id,
         productoNombre: currentLote.nombre,
         clienteId: selectedClient.id,
@@ -168,6 +168,10 @@ export const VentasView: React.FC<VentasViewProps> = ({
         status: statusVenta,
         nota,
       });
+      if (!saleResult.success) {
+        setFormError(saleResult.error || 'No se pudo registrar la venta.');
+        return;
+      }
 
       // Reset form
       setCantidadComprada(1);
