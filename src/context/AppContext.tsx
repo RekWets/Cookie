@@ -1208,6 +1208,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
     }
     const saleBatch = lotes.find((batch) => batch.id === newVentaData.loteId);
+    if (!saleBatch?.precioVentaUsd && config.monedaPrincipal !== '$' && (!Number.isFinite(exchangeRateAtPayment) || exchangeRateAtPayment <= 0)) {
+      return { success: false, error: 'Configura una tasa de cambio válida para convertir el precio histórico a USD.' };
+    }
     const priceUsd = saleBatch?.precioVentaUsd ?? (config.monedaPrincipal === '$' ? newVentaData.precioUnitario : newVentaData.precioUnitario / Math.max(exchangeRateAtPayment, 0.000001));
     const totalUsd = priceUsd * newVentaData.cantidadComprada;
     const paymentCurrency = newVentaData.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
