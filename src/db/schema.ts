@@ -94,6 +94,16 @@ export interface SupplierRecord extends IdentifiedRecord {
   notes: string;
 }
 
+export interface InventoryMovement extends IdentifiedRecord {
+  articleId: string;
+  articleNameSnapshot: string;
+  previousRemaining: number;
+  countedRemaining: number;
+  difference: number;
+  reason: string;
+  occurredAt: string;
+}
+
 export interface PurchaseRecord extends IdentifiedRecord {
   supplierId: string | null;
   purchasedAt: string;
