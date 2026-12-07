@@ -24,6 +24,7 @@ import {
   Hammer,
   CalendarDays,
   PackageCheck,
+  BarChart3,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -150,6 +151,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile, onOpenSearch, o
             </button>
             <button onClick={() => handleNavClick('gastos')} className={navItemClass('gastos')}>
               <DollarSign className="w-4 h-4" /><span>Gastos por Lote</span>
+            </button>
+            <button onClick={() => handleNavClick('reportes')} className={navItemClass('reportes')}>
+              <BarChart3 className="w-4 h-4" /><span>Reportes</span>
             </button>
             <button
               onClick={() => handleNavClick('clientes')}
