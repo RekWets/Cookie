@@ -772,6 +772,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (orderDetails?.customerId && !selectedCustomer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
     const customerNameSnapshot = (orderDetails?.customerName || selectedCustomer?.nombre || '').trim();
     if (purpose === 'customer_order' && !customerNameSnapshot) return { success: false, error: 'Indica el nombre del cliente para este encargo.' };
+    const matchingCustomer = selectedCustomer ?? clientes.find((customer) => customer.nombre.trim().toLocaleLowerCase() === customerNameSnapshot.toLocaleLowerCase()) ?? null;
+    const orderCustomerId = purpose === 'customer_order' ? matchingCustomer?.id ?? `cli-${crypto.randomUUID()}` : null;
+    if (purpose === 'customer_order' && !matchingCustomer) {
+      const newCustomer: Cliente = {
+        id: orderCustomerId!, nombre: customerNameSnapshot, telefono: '', referencia: 'Cliente registrado desde encargo',
+        totalComprado: 0, totalDeuda: 0, createdAt: new Date().toISOString(),
+      };
+      setClientes((previous) => [newCustomer, ...previous]);
+    }
     const deliveryDate = orderDetails?.deliveryDate || null;
     if (deliveryDate && Number.isNaN(new Date(deliveryDate).getTime())) return { success: false, error: 'La fecha de entrega no es válida.' };
     if (!Number.isFinite(multiplicador) || multiplicador <= 0) return { success: false, error: 'El multiplicador de la receta no es válido.' };
@@ -914,7 +923,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       productName: receta.nombre,
       quantity: 1,
       purpose,
-      customerId: purpose === 'customer_order' ? selectedCustomer?.id ?? null : null,
+      customerId: purpose === 'customer_order' ? orderCustomerId : null,
       customerNameSnapshot: purpose === 'customer_order' ? customerNameSnapshot : null,
       deliveryDate: purpose === 'customer_order' ? deliveryDate : null,
       ingredientsSnapshot: materialesGastados.map((material) => {
