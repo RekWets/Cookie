@@ -114,6 +114,7 @@ export interface PurchaseRecord extends IdentifiedRecord {
   totalBs: number;
   lines: Array<{
     articleId: string;
+    articleNameSnapshot?: string;
     quantity: number;
     unit: string;
     unitPriceUsd: number;
