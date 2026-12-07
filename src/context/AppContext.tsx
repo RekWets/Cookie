@@ -10,7 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
-import type { InventoryMovement, PurchaseRecord, SupplierRecord } from '../db/schema';
+import type { InventoryMovement, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -30,6 +30,7 @@ interface AppContextType {
   insumos: Insumo[];
   recetas: Receta[];
   lotes: LoteProducto[];
+  productionRecords: ProductionRecord[];
   ventas: Venta[];
   clientes: Cliente[];
   purchases: PurchaseRecord[];
@@ -74,8 +75,11 @@ interface AppContextType {
     recetaId: string,
     unidadesReales: number,
     escalaEtiqueta: string,
-    multiplicador: number
-  ) => { success: boolean; error?: string; lote?: LoteProducto };
+    multiplicador: number,
+    orderDetails?: { purpose: 'stock' | 'customer_order'; customerId?: string | null; customerName?: string | null; deliveryDate?: string | null }
+  ) => { success: boolean; error?: string; lote?: LoteProducto; records?: ProductionRecord[] };
+  markProductionRecordWasted: (id: string, reason: string) => { success: boolean; error?: string };
+  releaseProductionRecord: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Lotes
   updateLote: (lote: LoteProducto) => void;
@@ -158,6 +162,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Lotes en Venta
   const [lotes, setLotes] = useState<LoteProducto[]>(() => readStoredValue(STORAGE_KEYS.LOTES, initialLotes));
+  const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>(() => readStoredValue('dg_production_records_v1', []));
 
   // Ventas
   const [ventas, setVentas] = useState<Venta[]>(() => readStoredValue(STORAGE_KEYS.VENTAS, initialVentas));
@@ -308,6 +313,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.LOTES, JSON.stringify(lotes));
   }, [lotes]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem('dg_production_records_v1', JSON.stringify(productionRecords));
+  }, [storageReady, productionRecords]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -750,11 +760,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recetaId: string,
     unidadesReales: number,
     escalaEtiqueta: string,
-    multiplicador: number
+    multiplicador: number,
+    orderDetails?: { purpose: 'stock' | 'customer_order'; customerId?: string | null; customerName?: string | null; deliveryDate?: string | null }
   ) => {
     const receta = recetas.find((r) => r.id === recetaId);
     if (!receta) return { success: false, error: 'Receta no encontrada' };
-    if (!Number.isFinite(unidadesReales) || unidadesReales <= 0) return { success: false, error: 'La cantidad producida debe ser mayor que cero.' };
+    if (!Number.isInteger(unidadesReales) || unidadesReales <= 0) return { success: false, error: 'La cantidad producida debe ser un número entero mayor que cero.' };
+    const purpose = orderDetails?.purpose ?? 'stock';
+    const selectedCustomer = orderDetails?.customerId ? clientes.find((customer) => customer.id === orderDetails.customerId) : null;
+    if (orderDetails?.customerId && !selectedCustomer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
+    const customerNameSnapshot = (orderDetails?.customerName || selectedCustomer?.nombre || '').trim();
+    if (purpose === 'customer_order' && !customerNameSnapshot) return { success: false, error: 'Indica el nombre del cliente para este encargo.' };
+    const deliveryDate = orderDetails?.deliveryDate || null;
+    if (deliveryDate && Number.isNaN(new Date(deliveryDate).getTime())) return { success: false, error: 'La fecha de entrega no es válida.' };
     if (!Number.isFinite(multiplicador) || multiplicador <= 0) return { success: false, error: 'El multiplicador de la receta no es válido.' };
     if (!receta.ingredientes.length) return { success: false, error: 'La receta no tiene ingredientes configurados.' };
 
@@ -866,7 +884,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const gananciaEstimada = ingresoEsperado - costoTotalMateriales;
 
     const newLote: LoteProducto = {
-      id: `lote-${Date.now()}`,
+      id: `lote-${crypto.randomUUID()}`,
       recetaId: receta.id,
       nombre: receta.nombre,
       categoria: receta.categoria,
@@ -886,11 +904,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       escalaUsada: escalaEtiqueta,
     };
 
-    setLotes((prev) => [newLote, ...prev]);
-    setSelectedLoteId(newLote.id);
-    setActiveNavTab('ventas');
+    const unitCostUsd = convertCurrency(costoUnitario, config.monedaPrincipal, '$');
+    const records: ProductionRecord[] = Array.from({ length: unidadesReales }, () => ({
+      id: `product-${crypto.randomUUID()}`,
+      batchId: newLote.id,
+      recipeId: receta.id,
+      productName: receta.nombre,
+      quantity: 1,
+      purpose,
+      customerId: purpose === 'customer_order' ? selectedCustomer?.id ?? null : null,
+      customerNameSnapshot: purpose === 'customer_order' ? customerNameSnapshot : null,
+      deliveryDate: purpose === 'customer_order' ? deliveryDate : null,
+      ingredientsSnapshot: materialesGastados.map((material) => {
+        const consumedQuantity = material.cantidadDeducidaInsumo ?? material.cantidadGastada;
+        const unitCostMain = consumedQuantity > 0 ? material.costo / consumedQuantity : 0;
+        const totalCostMain = material.costo / unidadesReales;
+        return {
+          articleId: material.insumoId,
+          articleName: material.nombre,
+          quantity: consumedQuantity / unidadesReales,
+          unit: material.unidadInsumo ?? material.unidad,
+          unitCostUsd: convertCurrency(unitCostMain, config.monedaPrincipal, '$'),
+          totalCostUsd: convertCurrency(totalCostMain, config.monedaPrincipal, '$'),
+        };
+      }),
+      totalCostUsd: unitCostUsd,
+      status: purpose === 'customer_order' ? 'reserved' : 'available',
+      createdAt: now.toISOString(),
+    }));
 
-    return { success: true, lote: newLote };
+    setLotes((prev) => [newLote, ...prev]);
+    setProductionRecords((prev) => [...records, ...prev]);
+    setSelectedLoteId(newLote.id);
+    setActiveNavTab(purpose === 'customer_order' ? 'productos' : 'ventas');
+
+    return { success: true, lote: newLote, records };
+  };
+
+  const markProductionRecordWasted = (id: string, reason: string): { success: boolean; error?: string } => {
+    const record = productionRecords.find((item) => item.id === id);
+    if (!record) return { success: false, error: 'La unidad producida ya no existe.' };
+    if (record.status === 'sold' || record.status === 'wasted') return { success: false, error: 'Esta unidad ya fue vendida o marcada como merma.' };
+    if (!reason.trim()) return { success: false, error: 'Indica el motivo de la merma.' };
+    setProductionRecords((previous) => previous.map((item) => item.id === id
+      ? { ...item, status: 'wasted', wasteReason: reason.trim(), updatedAt: new Date().toISOString() }
+      : item
+    ));
+    return { success: true };
+  };
+
+  const releaseProductionRecord = (id: string): { success: boolean; error?: string } => {
+    const record = productionRecords.find((item) => item.id === id);
+    if (!record) return { success: false, error: 'La unidad producida ya no existe.' };
+    if (record.status !== 'reserved') return { success: false, error: 'Solo puedes liberar unidades reservadas para encargos.' };
+    setProductionRecords((previous) => previous.map((item) => item.id === id
+      ? { ...item, purpose: 'stock', status: 'available', customerId: null, customerNameSnapshot: null, deliveryDate: null, updatedAt: new Date().toISOString() }
+      : item
+    ));
+    return { success: true };
   };
 
   // Operaciones Lotes
@@ -1205,6 +1276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         insumos,
         recetas,
         lotes,
+        productionRecords,
         ventas,
         clientes,
         purchases,
@@ -1234,6 +1306,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateReceta,
         deleteReceta,
         elaborarReceta,
+        markProductionRecordWasted,
+        releaseProductionRecord,
         updateLote,
         deleteLote,
         addVenta,
