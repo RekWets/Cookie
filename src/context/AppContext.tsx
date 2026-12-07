@@ -1065,7 +1065,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prevLotes.map((lote) => {
         if (lote.id !== newVentaData.loteId) return lote;
         const newVendidas = lote.unidadesVendidas + newVentaData.cantidadComprada;
-        const newRestantes = Math.max(0, lote.unidadesProducidas - newVendidas);
+        const newRestantes = Math.max(0, lote.unidadesRestantes - newVentaData.cantidadComprada);
         const newStatus = newRestantes > 0 ? 'En Venta' : (lote.unidadesReservadas ?? 0) > 0 ? 'Reservadas' : 'Vendidas';
         return {
           ...lote,
