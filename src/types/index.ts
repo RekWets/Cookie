@@ -90,6 +90,8 @@ export interface Venta {
   loteId: string;
   /** Identificadores de las unidades individuales incluidas en esta venta. */
   productUnitIds?: string[];
+  /** Unidades concretas canceladas en esta venta; cada pago cubre unidades completas. */
+  paidProductUnitIds?: string[];
   productoNombre: string;
   clienteId: string;
   clienteNombre: string;
