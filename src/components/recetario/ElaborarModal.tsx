@@ -71,7 +71,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     const selected = availableScales.find((scale) => scale.multiplicador === multiplicador) || availableScales[0];
     setMultiplicador(selected.multiplicador);
     setEscalaNombre(selected.etiqueta);
-  }, [receta?.id]);
+  }, [receta, availableScales]);
 
   // Update default units when recipe or multiplier changes
   React.useEffect(() => {
