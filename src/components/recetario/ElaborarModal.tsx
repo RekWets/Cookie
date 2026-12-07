@@ -86,6 +86,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
 
       return {
         ...ing,
+        insumoEncontrado: Boolean(insumo),
         cantidadNecesaria,
         cantidadEnUnidadInsumo,
         insumoUnidad,
@@ -95,18 +96,23 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       };
     });
 
-    const costoTotalUSD = convertCurrency(costoTotalBs, 'Bs', '$');
+    const costoTotalPrincipal = costoTotalBs;
+    const costoTotalUSD = config.monedaPrincipal === '$' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, 'Bs', '$');
+    const costoTotalEnBs = config.monedaPrincipal === 'Bs' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, '$', 'Bs');
     const todosDisponibles = items.every((i) => i.stockSuficiente);
+    const todosLosInsumosRegistrados = items.every((i) => i.insumoEncontrado);
 
     const ingresoEstimado = unidadesObtenidas * receta.precioSugeridoVenta;
-    const gananciaEstimada = ingresoEstimado - costoTotalBs;
-    const costoUnitario = unidadesObtenidas > 0 ? costoTotalBs / unidadesObtenidas : 0;
+    const gananciaEstimada = ingresoEstimado - costoTotalPrincipal;
+    const costoUnitario = unidadesObtenidas > 0 ? costoTotalPrincipal / unidadesObtenidas : 0;
 
     return {
       items,
-      costoTotalBs,
+      costoTotalBs: costoTotalEnBs,
       costoTotalUSD,
+      costoTotalPrincipal,
       todosDisponibles,
+      todosLosInsumosRegistrados,
       ingresoEstimado,
       gananciaEstimada,
       costoUnitario,
@@ -122,10 +128,8 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       return;
     }
 
-    if (!calculoMateriales.todosDisponibles) {
-      setErrorMsg(
-        'No hay inventario suficiente de algunos insumos para elaborar esta receta con el tamaño seleccionado.'
-      );
+    if (!calculoMateriales.todosLosInsumosRegistrados) {
+      setErrorMsg('La receta contiene insumos que ya no existen en el inventario. Corrige la receta antes de elaborar.');
       return;
     }
 
@@ -168,7 +172,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
                 Confirmar Elaboración / Hornear Producto
               </h3>
               <p className="text-[11px] text-[#D8B490]">
-                Descuento en tiempo real de insumos y alta en ventas
+                Descuento de insumos y registro del lote producido
               </p>
             </div>
           </div>
@@ -334,7 +338,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             </div>
           </div>
 
-          {/* Resumen de Costo y Ganancia (Prompt Requirement: Sale el total en $ y costo) */}
+          {!calculoMateriales.todosDisponibles && calculoMateriales.todosLosInsumosRegistrados && (
+            <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              Hay insumos con existencia teórica insuficiente. Puedes registrar la producción igualmente; el saldo del inventario quedará negativo hasta que registres una compra o un ajuste físico.
+            </div>
+          )}
+
+          {/* Resumen de Costo y Ganancia */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#F6EFE9] dark:bg-[#2A1F1B] rounded-xl border border-[#3E2010]/15">
             <div>
               <span className="text-[10px] text-[#7A5B49] block">Total Costo (Bs):</span>
@@ -384,15 +394,15 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={!calculoMateriales.todosDisponibles}
+              disabled={!calculoMateriales.todosLosInsumosRegistrados}
               className={`py-2.5 px-6 text-xs font-semibold text-white rounded-xl shadow-xs flex items-center gap-1.5 transition-all ${
-                calculoMateriales.todosDisponibles
+                calculoMateriales.todosLosInsumosRegistrados
                   ? 'bg-[#3E2010] hover:bg-[#28150A] active:scale-95'
                   : 'bg-gray-400 cursor-not-allowed'
               }`}
             >
               <Flame className="w-3.5 h-3.5" />
-              <span>Confirmar y Enviar a Ventas</span>
+              <span>Confirmar y Registrar Producción</span>
             </button>
           </div>
         </form>
