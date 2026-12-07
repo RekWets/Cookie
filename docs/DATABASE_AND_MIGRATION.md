@@ -19,7 +19,12 @@
 
 - La infraestructura inicial de IndexedDB existe en `src/db`.
 - `AppContext` inicializa IndexedDB al abrir la aplicación, ejecuta la migración heredada y carga desde IndexedDB las colecciones principales.
-- El estado actual se persiste en IndexedDB mediante una transacción que reemplaza las seis colecciones principales y serializa las escrituras.
+- El estado actual se persiste en IndexedDB mediante una transacción que reemplaza las colecciones principales y serializa las escrituras.
+- El historial de compras está conectado al estado de la aplicación y al almacén IndexedDB `purchases`; se hidrata al iniciar y forma parte de la misma transacción de persistencia.
+- El alta inicial de un insumo y cada reabastecimiento generan un registro histórico con fecha, cantidad, unidad, moneda original, tasa aplicada y equivalentes USD/Bs.
+- El inventario muestra los últimos 20 movimientos de compra con los importes históricos y la tasa de cada operación; eliminar el insumo no borra su registro histórico.
+- Los respaldos JSON incluyen el historial de compras y aceptan archivos anteriores sin ese campo.
+- El vínculo a proveedores aún no está implementado: por ahora `supplierId` se guarda como `null` y no se ofrece gestión de proveedores en la interfaz.
 - `localStorage` se conserva como respaldo compatible; las escrituras de respaldo esperan a que la validación y la carga inicial terminen.
 - La interfaz espera a que el almacenamiento esté listo. Si la migración detecta datos inválidos o IndexedDB falla, muestra un error y no permite operar sobre un estado parcial.
 - Las colecciones vacías se respetan al recargar; no se reponen datos de demostración por confundir una colección vacía con una inexistente.
@@ -35,7 +40,7 @@
 1. Añadir pruebas automatizadas de migración, reapertura, colecciones vacías, escrituras y recuperación de errores en navegador.
 2. Separar los servicios de negocio de React y hacer transaccionales las operaciones que modifican varias entidades.
 3. Definir el mapeo de los tipos legados al nuevo modelo de artículos, compras, producción por unidad, ventas y pagos.
-4. Adaptar las operaciones de compras, costos vigentes, inventario negativo y producción individual.
+4. Completar proveedores y captura de datos de compra (fecha editable, proveedor y compras con varias líneas); validar las compras iniciales importadas, costos vigentes, inventario negativo y producción individual.
 5. Implementar pagos por unidades, tasas históricas y reportes USD/Bs.
 6. Incorporar Google Drive con sincronización incremental, control de versiones, resolución de conflictos y restauración.
 7. Probar el flujo completo en los tres dispositivos antes de considerar Drive como copia central oficial.
