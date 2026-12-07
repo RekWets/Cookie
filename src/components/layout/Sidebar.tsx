@@ -20,6 +20,10 @@ import {
   HardDriveDownload,
   Laptop,
   Users,
+  DollarSign,
+  Hammer,
+  CalendarDays,
+  PackageCheck,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -141,6 +145,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile, onOpenSearch, o
               <Package className="w-4 h-4" />
               <span>Productos</span>
             </button>
+            <button onClick={() => handleNavClick('pedidos')} className={navItemClass('pedidos')}>
+              <PackageCheck className="w-4 h-4" /><span>Pedidos y Encargos</span>
+            </button>
+            <button onClick={() => handleNavClick('gastos')} className={navItemClass('gastos')}>
+              <DollarSign className="w-4 h-4" /><span>Gastos por Lote</span>
+            </button>
             <button
               onClick={() => handleNavClick('clientes')}
               className={navItemClass('clientes')}
@@ -177,6 +187,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ onCloseMobile, onOpenSearch, o
             >
               <ClipboardList className="w-4 h-4" />
               <span>Ventas</span>
+            </button>
+            <button onClick={() => handleNavClick('planificacion')} className={navItemClass('planificacion')}>
+              <CalendarDays className="w-4 h-4" /><span>Planificación</span>
+            </button>
+            <button onClick={() => handleNavClick('equipos')} className={navItemClass('equipos')}>
+              <Hammer className="w-4 h-4" /><span>Utensilios y Equipos</span>
             </button>
             <button
               onClick={() => handleNavClick('actividad')}
