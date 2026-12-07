@@ -60,6 +60,8 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   const previouslyPaidIds = venta.paidProductUnitIds ?? [];
   const newPaidCount = hasIndividualUnits ? paidProductUnitIds.filter((id) => !previouslyPaidIds.includes(id)).length : Math.max(0, unidadesPagadas - venta.unidadesPagadas);
   const unitPriceUsd = venta.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? venta.precioUnitario : venta.precioUnitario / Math.max(config.tasaCambioBsUSD, 0.000001));
+  const montoPagadoUsd = venta.montoPagadoUsd ?? unitPriceUsd * venta.unidadesPagadas;
+  const montoPendienteUsd = venta.montoPendienteUsd ?? unitPriceUsd * unidadesSinPagar;
   const newPaymentUsd = unitPriceUsd * newPaidCount;
   const newPaymentOriginal = paymentCurrency === 'USD' ? newPaymentUsd : newPaymentUsd * config.tasaCambioBsUSD;
   const estaCompletamentePagado = unidadesSinPagar === 0;
@@ -190,7 +192,418 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
                   Pagadas ({unidadesPagadas})
                 </span>
                 <span className="font-mono text-sm font-bold text-emerald-800 dark:text-emerald-300">
-                  {formatMoney(montoPagado)}
+                  {formatMoney(montoPagadoUsd, '
+                </span>
+              </div>
+
+              <div
+                className={`p-3 rounded-xl border text-center ${
+                  unidadesSinPagar > 0
+                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40'
+                    : 'bg-stone-50 dark:bg-stone-900 border-stone-200'
+                }`}
+              >
+                <span className="text-[10px] text-amber-800 dark:text-amber-300 font-semibold uppercase block">
+                  Pendiente ({unidadesSinPagar})
+                </span>
+                <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-300">
+                  {formatMoney(montoPendienteUsd, '
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <span className="block text-[10px] text-[#8C6D58]">Nuevo cobro de esta actualización</span>
+            <strong className="block font-mono text-base">{formatMoney(newPaymentOriginal, paymentCurrency === 'USD' ? '$' : 'Bs')}</strong>
+            <span className="text-[10px] text-[#8C6D58]">Equivalente: {formatMoney(newPaymentUsd, '$')} · {newPaidCount} unidad(es) · Tasa {config.tasaCambioBsUSD}</span>
+          </div>
+
+          <section className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-white p-3 dark:bg-[#1E1613]">
+            <h3 className="text-xs font-bold">Historial de cobros</h3>
+            {salePayments.length === 0 ? <p className="text-[10px] text-[#8C6D58]">No hay cobros desglosados para esta venta. Puede tratarse de un registro anterior al historial de pagos.</p> : salePayments.map((payment) => (
+              <div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#3E2010]/10 pt-2">
+                <div><strong className="block text-[10px]">{new Date(payment.paidAt).toLocaleString('es-VE')} · {payment.method}</strong><span className="text-[9px] text-[#8C6D58]">{payment.unitCount} unidad(es){payment.reference ? ' · Ref. '+payment.reference : ''}</span>{payment.productUnitIds.length>0&&<span className="block max-w-xs truncate text-[9px] text-[#8C6D58]">IDs: {payment.productUnitIds.map(id=>id.slice(-6).toUpperCase()).join(', ')}</span>}</div>
+                <div className="text-right"><strong className="block font-mono text-xs">{formatMoney(payment.amountOriginal,payment.currency==='USD'?'$':'Bs')}</strong><span className="text-[9px] text-[#8C6D58]">{formatMoney(payment.amountUsd,'$')} · Tasa {payment.exchangeRate}</span></div>
+              </div>
+            ))}
+          </section>
+
+          {/* Método de Pago & Referencia */}
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Método de Pago:
+              </label>
+              <select
+                value={metodoPago}
+                onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-medium text-[#2C1810] dark:text-[#F1EAE4]"
+              >
+                <option value="Pago Móvil">Pago Móvil</option>
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Dólares Efectivo">Dólares Efectivo</option>
+                <option value="Zelle">Zelle</option>
+                <option value="Ninguno">Ninguno (Fiado)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Moneda del cobro:</label>
+              <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Ref. Comprobante:
+              </label>
+              <input
+                type="text"
+                value={referenciaPago}
+                onChange={(e) => setReferenciaPago(e.target.value)}
+                placeholder="Ej: 9980 o 1234"
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-mono text-[#2C1810] dark:text-[#F1EAE4]"
+              />
+            </div>
+          </div>
+
+          {/* Nota */}
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+              Nota u Observación (Opcional):
+            </label>
+            <input
+              type="text"
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+              placeholder="Ej: Pagó la mitad hoy, cancela el resto el viernes"
+              className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs text-[#2C1810] dark:text-[#F1EAE4]"
+            />
+          </div>
+
+          {/* Estado resultante badge */}
+          <div className="p-2.5 rounded-xl bg-[#F8F6F2] dark:bg-[#261C18] border border-[#3E2010]/10 flex items-center justify-between text-xs">
+            <span className="text-[#8C6D58]">Nuevo Estado:</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-bold text-xs flex items-center gap-1 ${
+                estaCompletamentePagado
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : unidadesPagadas > 0
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+              }`}
+            >
+              {estaCompletamentePagado ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Pagado Completo
+                </>
+              ) : unidadesPagadas > 0 ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Pago Parcial ({unidadesSinPagar} pendientes)
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" /> Sin Pagar
+                </>
+              )}
+            </span>
+          </div>
+
+          {/* Botones de acción */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#3E2010]/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="py-2.5 px-4 text-xs font-medium text-[#6B4B38] bg-[#F1ECE4] rounded-xl hover:bg-[#E7DFD4]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="py-2.5 px-6 text-xs font-semibold text-white bg-[#3E2010] hover:bg-[#2C160B] rounded-xl shadow-xs flex items-center gap-1.5"
+            >
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Guardar Pago de Cliente</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+)}
+                </span>
+              </div>
+
+              <div
+                className={`p-3 rounded-xl border text-center ${
+                  unidadesSinPagar > 0
+                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40'
+                    : 'bg-stone-50 dark:bg-stone-900 border-stone-200'
+                }`}
+              >
+                <span className="text-[10px] text-amber-800 dark:text-amber-300 font-semibold uppercase block">
+                  Pendiente ({unidadesSinPagar})
+                </span>
+                <span className="font-mono text-sm font-bold text-amber-800 dark:text-amber-300">
+                  {formatMoney(montoPendiente)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <span className="block text-[10px] text-[#8C6D58]">Nuevo cobro de esta actualización</span>
+            <strong className="block font-mono text-base">{formatMoney(newPaymentOriginal, paymentCurrency === 'USD' ? '$' : 'Bs')}</strong>
+            <span className="text-[10px] text-[#8C6D58]">Equivalente: {formatMoney(newPaymentUsd, '$')} · {newPaidCount} unidad(es) · Tasa {config.tasaCambioBsUSD}</span>
+          </div>
+
+          <section className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-white p-3 dark:bg-[#1E1613]">
+            <h3 className="text-xs font-bold">Historial de cobros</h3>
+            {salePayments.length === 0 ? <p className="text-[10px] text-[#8C6D58]">No hay cobros desglosados para esta venta. Puede tratarse de un registro anterior al historial de pagos.</p> : salePayments.map((payment) => (
+              <div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#3E2010]/10 pt-2">
+                <div><strong className="block text-[10px]">{new Date(payment.paidAt).toLocaleString('es-VE')} · {payment.method}</strong><span className="text-[9px] text-[#8C6D58]">{payment.unitCount} unidad(es){payment.reference ? ' · Ref. '+payment.reference : ''}</span>{payment.productUnitIds.length>0&&<span className="block max-w-xs truncate text-[9px] text-[#8C6D58]">IDs: {payment.productUnitIds.map(id=>id.slice(-6).toUpperCase()).join(', ')}</span>}</div>
+                <div className="text-right"><strong className="block font-mono text-xs">{formatMoney(payment.amountOriginal,payment.currency==='USD'?'$':'Bs')}</strong><span className="text-[9px] text-[#8C6D58]">{formatMoney(payment.amountUsd,'$')} · Tasa {payment.exchangeRate}</span></div>
+              </div>
+            ))}
+          </section>
+
+          {/* Método de Pago & Referencia */}
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Método de Pago:
+              </label>
+              <select
+                value={metodoPago}
+                onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-medium text-[#2C1810] dark:text-[#F1EAE4]"
+              >
+                <option value="Pago Móvil">Pago Móvil</option>
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Dólares Efectivo">Dólares Efectivo</option>
+                <option value="Zelle">Zelle</option>
+                <option value="Ninguno">Ninguno (Fiado)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Moneda del cobro:</label>
+              <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Ref. Comprobante:
+              </label>
+              <input
+                type="text"
+                value={referenciaPago}
+                onChange={(e) => setReferenciaPago(e.target.value)}
+                placeholder="Ej: 9980 o 1234"
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-mono text-[#2C1810] dark:text-[#F1EAE4]"
+              />
+            </div>
+          </div>
+
+          {/* Nota */}
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+              Nota u Observación (Opcional):
+            </label>
+            <input
+              type="text"
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+              placeholder="Ej: Pagó la mitad hoy, cancela el resto el viernes"
+              className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs text-[#2C1810] dark:text-[#F1EAE4]"
+            />
+          </div>
+
+          {/* Estado resultante badge */}
+          <div className="p-2.5 rounded-xl bg-[#F8F6F2] dark:bg-[#261C18] border border-[#3E2010]/10 flex items-center justify-between text-xs">
+            <span className="text-[#8C6D58]">Nuevo Estado:</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-bold text-xs flex items-center gap-1 ${
+                estaCompletamentePagado
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : unidadesPagadas > 0
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+              }`}
+            >
+              {estaCompletamentePagado ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Pagado Completo
+                </>
+              ) : unidadesPagadas > 0 ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Pago Parcial ({unidadesSinPagar} pendientes)
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" /> Sin Pagar
+                </>
+              )}
+            </span>
+          </div>
+
+          {/* Botones de acción */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#3E2010]/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="py-2.5 px-4 text-xs font-medium text-[#6B4B38] bg-[#F1ECE4] rounded-xl hover:bg-[#E7DFD4]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="py-2.5 px-6 text-xs font-semibold text-white bg-[#3E2010] hover:bg-[#2C160B] rounded-xl shadow-xs flex items-center gap-1.5"
+            >
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Guardar Pago de Cliente</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <span className="block text-[10px] text-[#8C6D58]">Nuevo cobro de esta actualización</span>
+            <strong className="block font-mono text-base">{formatMoney(newPaymentOriginal, paymentCurrency === 'USD' ? '$' : 'Bs')}</strong>
+            <span className="text-[10px] text-[#8C6D58]">Equivalente: {formatMoney(newPaymentUsd, '$')} · {newPaidCount} unidad(es) · Tasa {config.tasaCambioBsUSD}</span>
+          </div>
+
+          <section className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-white p-3 dark:bg-[#1E1613]">
+            <h3 className="text-xs font-bold">Historial de cobros</h3>
+            {salePayments.length === 0 ? <p className="text-[10px] text-[#8C6D58]">No hay cobros desglosados para esta venta. Puede tratarse de un registro anterior al historial de pagos.</p> : salePayments.map((payment) => (
+              <div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#3E2010]/10 pt-2">
+                <div><strong className="block text-[10px]">{new Date(payment.paidAt).toLocaleString('es-VE')} · {payment.method}</strong><span className="text-[9px] text-[#8C6D58]">{payment.unitCount} unidad(es){payment.reference ? ' · Ref. '+payment.reference : ''}</span>{payment.productUnitIds.length>0&&<span className="block max-w-xs truncate text-[9px] text-[#8C6D58]">IDs: {payment.productUnitIds.map(id=>id.slice(-6).toUpperCase()).join(', ')}</span>}</div>
+                <div className="text-right"><strong className="block font-mono text-xs">{formatMoney(payment.amountOriginal,payment.currency==='USD'?'$':'Bs')}</strong><span className="text-[9px] text-[#8C6D58]">{formatMoney(payment.amountUsd,'$')} · Tasa {payment.exchangeRate}</span></div>
+              </div>
+            ))}
+          </section>
+
+          {/* Método de Pago & Referencia */}
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Método de Pago:
+              </label>
+              <select
+                value={metodoPago}
+                onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-medium text-[#2C1810] dark:text-[#F1EAE4]"
+              >
+                <option value="Pago Móvil">Pago Móvil</option>
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Dólares Efectivo">Dólares Efectivo</option>
+                <option value="Zelle">Zelle</option>
+                <option value="Ninguno">Ninguno (Fiado)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Moneda del cobro:</label>
+              <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+                Ref. Comprobante:
+              </label>
+              <input
+                type="text"
+                value={referenciaPago}
+                onChange={(e) => setReferenciaPago(e.target.value)}
+                placeholder="Ej: 9980 o 1234"
+                className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-mono text-[#2C1810] dark:text-[#F1EAE4]"
+              />
+            </div>
+          </div>
+
+          {/* Nota */}
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
+              Nota u Observación (Opcional):
+            </label>
+            <input
+              type="text"
+              value={nota}
+              onChange={(e) => setNota(e.target.value)}
+              placeholder="Ej: Pagó la mitad hoy, cancela el resto el viernes"
+              className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs text-[#2C1810] dark:text-[#F1EAE4]"
+            />
+          </div>
+
+          {/* Estado resultante badge */}
+          <div className="p-2.5 rounded-xl bg-[#F8F6F2] dark:bg-[#261C18] border border-[#3E2010]/10 flex items-center justify-between text-xs">
+            <span className="text-[#8C6D58]">Nuevo Estado:</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-bold text-xs flex items-center gap-1 ${
+                estaCompletamentePagado
+                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : unidadesPagadas > 0
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                  : 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+              }`}
+            >
+              {estaCompletamentePagado ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Pagado Completo
+                </>
+              ) : unidadesPagadas > 0 ? (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Pago Parcial ({unidadesSinPagar} pendientes)
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-3.5 h-3.5" /> Sin Pagar
+                </>
+              )}
+            </span>
+          </div>
+
+          {/* Botones de acción */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#3E2010]/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="py-2.5 px-4 text-xs font-medium text-[#6B4B38] bg-[#F1ECE4] rounded-xl hover:bg-[#E7DFD4]"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="py-2.5 px-6 text-xs font-semibold text-white bg-[#3E2010] hover:bg-[#2C160B] rounded-xl shadow-xs flex items-center gap-1.5"
+            >
+              <KeyRound className="w-4 h-4 text-amber-400" />
+              <span>Guardar Pago de Cliente</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+)}
                 </span>
               </div>
 
