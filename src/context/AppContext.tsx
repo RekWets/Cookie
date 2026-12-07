@@ -763,10 +763,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Recetas CRUD
-  const isValidRecipe = (recipe: Pick<Receta, 'nombre' | 'porcionesBase' | 'precioSugeridoVenta' | 'ingredientes' | 'escalas'>) => {
+  const isValidRecipe = (recipe: Pick<Receta, 'nombre' | 'porcionesBase' | 'precioSugeridoVenta' | 'ingredientes' | 'escalas' | 'precioSugeridoVentaUsd'>) => {
     const scales = recipe.escalas ?? [];
     if (!recipe.nombre.trim() || !Number.isFinite(recipe.porcionesBase) || recipe.porcionesBase <= 0 ||
-      !Number.isFinite(recipe.precioSugeridoVenta) || recipe.precioSugeridoVenta < 0 || recipe.ingredientes.length === 0 ||
+      !Number.isFinite(recipe.precioSugeridoVenta) || recipe.precioSugeridoVenta < 0 ||
+      (recipe.precioSugeridoVentaUsd !== undefined && (!Number.isFinite(recipe.precioSugeridoVentaUsd) || recipe.precioSugeridoVentaUsd < 0)) || recipe.ingredientes.length === 0 ||
       scales.some((scale) => !scale.etiqueta.trim() || !Number.isFinite(scale.multiplicador) || scale.multiplicador <= 0) ||
       new Set(scales.map((scale) => scale.multiplicador)).size !== scales.length) return false;
     return recipe.ingredientes.every((ingredient) => {
