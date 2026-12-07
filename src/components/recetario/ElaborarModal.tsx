@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Receta } from '../../types';
+import { Receta, EscalaReceta } from '../../types';
 import {
   X,
   Flame,
@@ -54,6 +54,24 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
   const receta = useMemo(() => {
     return recetas.find((r) => r.id === recetaId) || recetas[0] || null;
   }, [recetas, recetaId]);
+
+  const availableScales = useMemo<EscalaReceta[]>(() => {
+    if (receta?.escalas?.length) return receta.escalas;
+    const base = receta?.porcionesBase || 1;
+    return [
+      { id: 'preset-half', etiqueta: '0.5x (Mitad)', multiplicador: 0.5, porciones: Math.round(base * 0.5) },
+      { id: 'preset-standard', etiqueta: '1x (Estándar)', multiplicador: 1, porciones: base },
+      { id: 'preset-medium', etiqueta: '1.5x (Mediano)', multiplicador: 1.5, porciones: Math.round(base * 1.5) },
+      { id: 'preset-double', etiqueta: '2x (Doble)', multiplicador: 2, porciones: base * 2 },
+    ];
+  }, [receta]);
+
+  React.useEffect(() => {
+    if (!receta || availableScales.length === 0) return;
+    const selected = availableScales.find((scale) => scale.multiplicador === multiplicador) || availableScales[0];
+    setMultiplicador(selected.multiplicador);
+    setEscalaNombre(selected.etiqueta);
+  }, [receta?.id]);
 
   // Update default units when recipe or multiplier changes
   React.useEffect(() => {
@@ -229,27 +247,23 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
               Tamaño de Batch / Multiplicador:
             </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: '0.5x (Mitad)', mult: 0.5 },
-                { label: '1x (Estándar)', mult: 1.0 },
-                { label: '1.5x (Mediano)', mult: 1.5 },
-                { label: '2x (Doble)', mult: 2.0 },
-              ].map((esc) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {availableScales.map((scale) => (
                 <button
                   type="button"
-                  key={esc.mult}
+                  key={scale.id}
                   onClick={() => {
-                    setMultiplicador(esc.mult);
-                    setEscalaNombre(esc.label);
+                    setMultiplicador(scale.multiplicador);
+                    setEscalaNombre(scale.etiqueta);
                   }}
                   className={`py-2 px-2 rounded-xl text-xs font-medium border transition-all ${
-                    multiplicador === esc.mult
+                    multiplicador === scale.multiplicador
                       ? 'bg-[#3E2010] text-white border-[#3E2010] shadow-xs'
                       : 'bg-white dark:bg-[#261C18] text-[#5C3D2E] dark:text-[#C5A898] border-[#3E2010]/15 hover:bg-[#F8F6F2]'
                   }`}
                 >
-                  {esc.label}
+                  {scale.etiqueta}
+                  <span className="block text-[9px] opacity-70">{scale.porciones} porciones teóricas</span>
                 </button>
               ))}
             </div>
