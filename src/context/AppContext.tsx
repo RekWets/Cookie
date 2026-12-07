@@ -10,6 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
+import type { PurchaseRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -31,6 +32,7 @@ interface AppContextType {
   lotes: LoteProducto[];
   ventas: Venta[];
   clientes: Cliente[];
+  purchases: PurchaseRecord[];
   isAdminUnlocked: boolean;
   selectedLoteId: string | null;
   activeNavTab: string;
@@ -157,6 +159,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Clientes
   const [clientes, setClientes] = useState<Cliente[]>(() => readStoredValue(STORAGE_KEYS.CLIENTES, initialClientes));
+  const [purchases, setPurchases] = useState<PurchaseRecord[]>(() => readStoredValue('dg_purchases_v1', []));
 
   // UI State
   const [activeNavTab, setActiveNavTab] = useState<string>('ventas');
@@ -191,7 +194,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         }
 
-        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes] =
+        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes, savedPurchases] =
           await Promise.all([
             getAllRecords<ConfiguracionApp & { id: string }>(COOKIE_STORES.config),
             getAllRecords<Insumo>(COOKIE_STORES.articles),
@@ -199,6 +202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             getAllRecords<LoteProducto>(COOKIE_STORES.productionBatches),
             getAllRecords<Venta>(COOKIE_STORES.sales),
             getAllRecords<Cliente>(COOKIE_STORES.customers),
+            getAllRecords<PurchaseRecord>(COOKIE_STORES.purchases),
           ]);
 
         if (cancelled) return;
@@ -209,7 +213,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           savedRecetas.length > 0 ||
           savedLotes.length > 0 ||
           savedVentas.length > 0 ||
-          savedClientes.length > 0;
+          savedClientes.length > 0 ||
+          savedPurchases.length > 0;
 
         if (hasStoredData) {
           if (savedConfig[0]) {
@@ -226,6 +231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setVentas(savedVentas);
           setClientes(savedClientes);
         }
+        setPurchases(savedPurchases);
 
         setStorageReady(true);
       } catch (error) {
@@ -256,6 +262,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         productionBatches: lotes,
         sales: ventas,
         customers: clientes,
+        purchases,
       });
     };
 
@@ -264,7 +271,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         error instanceof Error ? `No se pudieron guardar los datos en IndexedDB: ${error.message}` : 'No se pudieron guardar los datos en IndexedDB.'
       );
     });
-  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes]);
+  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes, purchases]);
 
   // Guardar en localStorage
   useEffect(() => {
@@ -296,6 +303,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.CLIENTES, JSON.stringify(clientes));
   }, [clientes]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem('dg_purchases_v1', JSON.stringify(purchases));
+  }, [storageReady, purchases]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.DARK_MODE, JSON.stringify(isDarkMode));
@@ -422,6 +434,609 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Insumos CRUD
+  const createPurchaseRecord = (
+    articleId: string, quantity: number, totalCost: number, unit: Insumo['unidad']
+  ): PurchaseRecord => {
+    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const currency = config.monedaPrincipal === '
+    const restante = newInsumoData.cantidad;
+    const status = calculateInsumoStatus(restante, newInsumoData.cantidad);
+    const costoUnit =
+      newInsumoData.cantidad > 0 ? newInsumoData.precio / newInsumoData.cantidad : newInsumoData.precio;
+
+    const newInsumo: Insumo = {
+      ...newInsumoData,
+      id: `ins-${Date.now()}`,
+      gastada: 0,
+      restante,
+      status,
+      costoPorUnidadBase: costoUnit,
+      createdAt: new Date().toISOString(),
+    };
+
+    setInsumos((prev) => [newInsumo, ...prev]);
+  };
+
+  const updateInsumo = (updated: Insumo) => {
+    const restante = Math.max(0, updated.cantidad - updated.gastada);
+    const status = calculateInsumoStatus(restante, updated.cantidad);
+    setInsumos((prev) =>
+      prev.map((item) =>
+        item.id === updated.id
+          ? {
+              ...updated,
+              restante,
+              status,
+              costoPorUnidadBase:
+                updated.cantidad > 0 ? updated.precio / updated.cantidad : updated.costoPorUnidadBase,
+            }
+          : item
+      )
+    );
+  };
+
+  const deleteInsumo = (id: string) => {
+    setInsumos((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const restockInsumo = (id: string, additionalAmount: number, additionalCost: number) => {
+    if (!Number.isFinite(additionalAmount) || additionalAmount <= 0) return;
+    if (!Number.isFinite(additionalCost) || additionalCost < 0) return;
+
+    const currentItem = insumos.find((item) => item.id === id);
+    if (!currentItem) return;
+    setPurchases((prev) => [createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad), ...prev]);
+
+    setInsumos((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+
+        // La cantidad se acumula, pero el costo vigente pasa a ser el de
+        // esta última compra.
+        const newCantidad = item.cantidad + additionalAmount;
+        const newRestante = item.restante + additionalAmount;
+        const newStatus = calculateInsumoStatus(newRestante, newCantidad);
+        const newCostoBase = additionalCost / additionalAmount;
+
+        return {
+          ...item,
+          cantidad: newCantidad,
+          precio: additionalCost,
+          restante: newRestante,
+          status: newStatus,
+          costoPorUnidadBase: newCostoBase,
+        };
+      })
+    );
+  };
+
+  // Recetas CRUD
+  const addReceta = (newRecetaData: Omit<Receta, 'id' | 'createdAt'>) => {
+    const newReceta: Receta = {
+      ...newRecetaData,
+      id: `rec-${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setRecetas((prev) => [newReceta, ...prev]);
+  };
+
+  const updateReceta = (updated: Receta) => {
+    setRecetas((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  };
+
+  const deleteReceta = (id: string) => {
+    setRecetas((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  // Elaboración / Hornear Receta
+  const elaborarReceta = (
+    recetaId: string,
+    unidadesReales: number,
+    escalaEtiqueta: string,
+    multiplicador: number
+  ) => {
+    const receta = recetas.find((r) => r.id === recetaId);
+    if (!receta) return { success: false, error: 'Receta no encontrada' };
+
+    // Validar existencias de insumos
+    const faltantes: string[] = [];
+    const materialesGastados: MaterialGastado[] = [];
+    let costoTotalMateriales = 0;
+
+    for (const ing of receta.ingredientes) {
+      const insumo = insumos.find((i) => i.id === ing.insumoId);
+      const cantidadNecesaria = ing.cantidad * multiplicador;
+
+      if (!insumo) {
+        faltantes.push(`${ing.nombre} (No existe en inventario)`);
+        continue;
+      }
+
+      // Convertir la cantidad requerida en la receta a la unidad base del insumo
+      const cantidadEnUnidadInsumo = convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad);
+
+      // Costo por unidad base de inventario
+      const costoItem = cantidadEnUnidadInsumo * insumo.costoPorUnidadBase;
+      costoTotalMateriales += costoItem;
+      materialesGastados.push({
+        insumoId: insumo.id,
+        nombre: insumo.nombre,
+        cantidadGastada: cantidadNecesaria,
+        unidad: ing.unidad,
+        cantidadDeducidaInsumo: cantidadEnUnidadInsumo,
+        unidadInsumo: insumo.unidad,
+        costo: costoItem,
+      });
+    }
+
+    if (faltantes.length > 0) {
+      return {
+        success: false,
+        error: `Insumos insuficientes:\n• ${faltantes.join('\n• ')}`,
+      };
+    }
+
+    // Deducir el consumo real aunque el saldo teórico quede negativo.
+    // Agrupar por insumo evita descontar solo la primera línea si una receta
+    // referencia el mismo artículo más de una vez.
+    const consumoPorInsumo = new Map<string, number>();
+    for (const material of materialesGastados) {
+      const cantidad = material.cantidadDeducidaInsumo ?? material.cantidadGastada;
+      consumoPorInsumo.set(
+        material.insumoId,
+        (consumoPorInsumo.get(material.insumoId) ?? 0) + cantidad
+      );
+    }
+
+    setInsumos((prevInsumos) =>
+      prevInsumos.map((ins) => {
+        const deduccion = consumoPorInsumo.get(ins.id);
+        if (deduccion === undefined) return ins;
+
+        const newGastada = ins.gastada + deduccion;
+        const newRestante = ins.restante - deduccion;
+        const newStatus = calculateInsumoStatus(newRestante, ins.cantidad);
+        return {
+          ...ins,
+          gastada: newGastada,
+          restante: newRestante,
+          status: newStatus,
+        };
+      })
+    );
+
+    // Calcular finanzas
+    const now = new Date();
+    const fechaTexto = `${now.toLocaleDateString('es-VE')} - ${now.toLocaleTimeString('es-VE', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+    const meses = [
+      'Enero',
+      'Febrero',
+      'Marzo',
+      'Abril',
+      'Mayo',
+      'Junio',
+      'Julio',
+      'Agosto',
+      'Septiembre',
+      'Octubre',
+      'Noviembre',
+      'Diciembre',
+    ];
+    const mesCarpeta = meses[now.getMonth()];
+
+    const precioVenta = receta.precioSugeridoVenta;
+    const costoUnitario = unidadesReales > 0 ? costoTotalMateriales / unidadesReales : 0;
+    const ingresoEsperado = unidadesReales * precioVenta;
+    const gananciaEstimada = ingresoEsperado - costoTotalMateriales;
+
+    const newLote: LoteProducto = {
+      id: `lote-${Date.now()}`,
+      recetaId: receta.id,
+      nombre: receta.nombre,
+      categoria: receta.categoria,
+      imagen: receta.imagen,
+      fechaElaboracion: now.toISOString(),
+      fechaTexto,
+      mesCarpeta,
+      unidadesProducidas: unidadesReales,
+      unidadesVendidas: 0,
+      unidadesRestantes: unidadesReales,
+      precioVenta,
+      costoTotalMateriales,
+      costoUnitario,
+      gananciaEstimada,
+      status: 'En Venta',
+      materialesGastados,
+      escalaUsada: escalaEtiqueta,
+    };
+
+    setLotes((prev) => [newLote, ...prev]);
+    setSelectedLoteId(newLote.id);
+    setActiveNavTab('ventas');
+
+    return { success: true, lote: newLote };
+  };
+
+  // Operaciones Lotes
+  const updateLote = (updated: LoteProducto) => {
+    setLotes((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+  };
+
+  const deleteLote = (id: string) => {
+    setLotes((prev) => prev.filter((l) => l.id !== id));
+    setVentas((prev) => prev.filter((v) => v.loteId !== id));
+    if (selectedLoteId === id) {
+      setSelectedLoteId(null);
+    }
+  };
+
+  // Operaciones Clientes
+  const addCliente = (
+    data: Omit<Cliente, 'id' | 'totalComprado' | 'totalDeuda' | 'createdAt'>
+  ): Cliente => {
+    const newCliente: Cliente = {
+      ...data,
+      id: `cli-${Date.now()}`,
+      totalComprado: 0,
+      totalDeuda: 0,
+      createdAt: new Date().toISOString(),
+    };
+    setClientes((prev) => [...prev, newCliente]);
+    return newCliente;
+  };
+
+  const updateCliente = (updated: Cliente) => {
+    setClientes((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+  };
+
+  const deleteCliente = (id: string) => {
+    setClientes((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  // Operaciones Ventas
+  const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => {
+    const now = new Date();
+    const fechaTexto = `${now.toLocaleDateString('es-VE')} - ${now.toLocaleTimeString('es-VE', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+
+    const newVenta: Venta = {
+      ...newVentaData,
+      id: `ven-${Date.now()}`,
+      fecha: now.toISOString(),
+      fechaTexto,
+    };
+
+    setVentas((prev) => [newVenta, ...prev]);
+
+    // Actualizar unidades vendidas y restantes del lote
+    setLotes((prevLotes) =>
+      prevLotes.map((lote) => {
+        if (lote.id !== newVentaData.loteId) return lote;
+        const newVendidas = lote.unidadesVendidas + newVentaData.cantidadComprada;
+        const newRestantes = Math.max(0, lote.unidadesProducidas - newVendidas);
+        const newStatus = newRestantes === 0 ? 'Vendidas' : 'En Venta';
+        return {
+          ...lote,
+          unidadesVendidas: newVendidas,
+          unidadesRestantes: newRestantes,
+          status: newStatus,
+        };
+      })
+    );
+
+    // Actualizar totales y deuda del cliente
+    setClientes((prevClientes) =>
+      prevClientes.map((cli) => {
+        if (cli.id !== newVentaData.clienteId) return cli;
+        const newComprado = cli.totalComprado + newVentaData.montoTotal;
+        const newDeuda = cli.totalDeuda + newVentaData.montoPendiente;
+        return {
+          ...cli,
+          totalComprado: newComprado,
+          totalDeuda: Math.max(0, newDeuda),
+        };
+      })
+    );
+  };
+
+  const updateVentaStatus = (ventaId: string, newStatus: VentaStatus, pagadasCount?: number) => {
+    setVentas((prevVentas) =>
+      prevVentas.map((v) => {
+        if (v.id !== ventaId) return v;
+
+        const totalUnidades = v.cantidadComprada;
+        let unidadesPagadas = pagadasCount !== undefined ? pagadasCount : v.unidadesPagadas;
+
+        if (newStatus === 'Pagado') {
+          unidadesPagadas = totalUnidades;
+        } else if (newStatus === 'No Pagado' || newStatus === 'Sin pagar') {
+          unidadesPagadas = 0;
+        }
+
+        const unidadesSinPagar = Math.max(0, totalUnidades - unidadesPagadas);
+        const montoPagado = unidadesPagadas * v.precioUnitario;
+        const montoPendiente = unidadesSinPagar * v.precioUnitario;
+
+        // Actualizar deuda en el cliente
+        const diferenciaDeuda = montoPendiente - v.montoPendiente;
+        setClientes((prevCli) =>
+          prevCli.map((c) =>
+            c.id === v.clienteId
+              ? {
+                  ...c,
+                  totalDeuda: Math.max(0, c.totalDeuda + diferenciaDeuda),
+                }
+              : c
+          )
+        );
+
+        return {
+          ...v,
+          status: newStatus,
+          unidadesPagadas,
+          unidadesSinPagar,
+          montoPagado,
+          montoPendiente,
+        };
+      })
+    );
+  };
+
+  const editVentaPayment = (
+    ventaId: string,
+    updates: {
+      unidadesPagadas: number;
+      metodoPago?: MetodoPago;
+      referenciaPago?: string;
+      nota?: string;
+    }
+  ) => {
+    setVentas((prevVentas) =>
+      prevVentas.map((v) => {
+        if (v.id !== ventaId) return v;
+
+        const totalUnidades = v.cantidadComprada;
+        const validPagadas = Math.max(0, Math.min(totalUnidades, updates.unidadesPagadas));
+        const validSinPagar = Math.max(0, totalUnidades - validPagadas);
+
+        const newMontoPagado = validPagadas * v.precioUnitario;
+        const newMontoPendiente = validSinPagar * v.precioUnitario;
+
+        let newStatus: VentaStatus = 'Pagado';
+        if (validSinPagar === totalUnidades) {
+          newStatus = 'Sin pagar';
+        } else if (validSinPagar > 0) {
+          newStatus = 'Debe';
+        }
+
+        // Actualizar deuda del cliente en base a la diferencia
+        const diferenciaDeuda = newMontoPendiente - v.montoPendiente;
+        setClientes((prevCli) =>
+          prevCli.map((c) =>
+            c.id === v.clienteId
+              ? {
+                  ...c,
+                  totalDeuda: Math.max(0, c.totalDeuda + diferenciaDeuda),
+                }
+              : c
+          )
+        );
+
+        return {
+          ...v,
+          unidadesPagadas: validPagadas,
+          unidadesSinPagar: validSinPagar,
+          montoPagado: newMontoPagado,
+          montoPendiente: newMontoPendiente,
+          status: newStatus,
+          metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : v.metodoPago,
+          referenciaPago:
+            updates.referenciaPago !== undefined ? updates.referenciaPago : v.referenciaPago,
+          nota: updates.nota !== undefined ? updates.nota : v.nota,
+        };
+      })
+    );
+  };
+
+  const deleteVenta = (id: string) => {
+    const ventaToDelete = ventas.find((v) => v.id === id);
+    if (!ventaToDelete) return;
+
+    // Restaurar unidades al lote
+    setLotes((prevLotes) =>
+      prevLotes.map((lote) => {
+        if (lote.id !== ventaToDelete.loteId) return lote;
+        const newVendidas = Math.max(0, lote.unidadesVendidas - ventaToDelete.cantidadComprada);
+        const newRestantes = lote.unidadesProducidas - newVendidas;
+        return {
+          ...lote,
+          unidadesVendidas: newVendidas,
+          unidadesRestantes: newRestantes,
+          status: newRestantes > 0 ? 'En Venta' : 'Vendidas',
+        };
+      })
+    );
+
+    // Ajustar cliente
+    setClientes((prevCli) =>
+      prevCli.map((c) =>
+        c.id === ventaToDelete.clienteId
+          ? {
+              ...c,
+              totalComprado: Math.max(0, c.totalComprado - ventaToDelete.montoTotal),
+              totalDeuda: Math.max(0, c.totalDeuda - ventaToDelete.montoPendiente),
+            }
+          : c
+      )
+    );
+
+    setVentas((prev) => prev.filter((v) => v.id !== id));
+  };
+
+  // Configuraciones & Backup
+  const updateConfig = (newConfig: Partial<ConfiguracionApp>) => {
+    setConfig((prev) => ({ ...prev, ...newConfig }));
+  };
+
+  const resetToDefaults = () => {
+    setConfig(initialConfig);
+    setInsumos(initialInsumos);
+    setRecetas(initialRecetas);
+    setLotes(initialLotes);
+    setVentas(initialVentas);
+    setClientes(initialClientes);
+    setPurchases([]);
+    setSelectedLoteId('lote-1');
+  };
+
+  const exportDatabaseJson = (): string => {
+    const data = {
+      exportDate: new Date().toISOString(),
+      config,
+      insumos,
+      recetas,
+      lotes,
+      ventas,
+      clientes,
+      purchases,
+    };
+    return JSON.stringify(data, null, 2);
+  };
+
+  const importDatabaseJson = (jsonString: string): boolean => {
+    try {
+      const parsed = JSON.parse(jsonString);
+      if (parsed.insumos && parsed.recetas && parsed.lotes) {
+        if (parsed.config) setConfig(parsed.config);
+        if (parsed.insumos) setInsumos(parsed.insumos);
+        if (parsed.recetas) setRecetas(parsed.recetas);
+        if (parsed.lotes) setLotes(parsed.lotes);
+        if (parsed.ventas) setVentas(parsed.ventas);
+        if (parsed.clientes) setClientes(parsed.clientes);
+        if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
+  if (storageError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] p-6 text-[#2C1810]">
+        <div className="max-w-xl rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold">No se pudo abrir Cookie de forma segura</h1>
+          <p className="mt-3 whitespace-pre-wrap text-sm text-gray-700">{storageError}</p>
+          <p className="mt-3 text-sm text-gray-600">
+            Los datos anteriores de localStorage no se han eliminado. Corrige el problema y vuelve a cargar la aplicación.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-lg bg-[#3E2010] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Volver a intentar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!storageReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] text-[#5C3D2E]">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-[#E8DFD3] border-t-[#3E2010]" />
+          <p className="mt-4 text-sm font-medium">Preparando almacenamiento seguro…</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AppContext.Provider
+      value={{
+        config,
+        insumos,
+        recetas,
+        lotes,
+        ventas,
+        clientes,
+        purchases,
+        isAdminUnlocked,
+        selectedLoteId,
+        activeNavTab,
+        isDarkMode,
+        setActiveNavTab,
+        setSelectedLoteId,
+        toggleDarkMode,
+        formatMoney,
+        convertCurrency,
+        verifyAdminPin,
+        lockAdmin,
+        unlockAdmin,
+        executeWithAdminAuth,
+        addInsumo,
+        updateInsumo,
+        deleteInsumo,
+        restockInsumo,
+        addReceta,
+        updateReceta,
+        deleteReceta,
+        elaborarReceta,
+        updateLote,
+        deleteLote,
+        addVenta,
+        updateVentaStatus,
+        editVentaPayment,
+        deleteVenta,
+        addCliente,
+        updateCliente,
+        deleteCliente,
+        updateConfig,
+        resetToDefaults,
+        exportDatabaseJson,
+        importDatabaseJson,
+        adminAuthModalOpen,
+        adminAuthDescription,
+        closeAdminAuthModal,
+        recoveryEmailNotification,
+        sendRecoveryEmail,
+        dismissRecoveryNotification,
+        assignedRecoveryPin,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp debe ser usado dentro de un AppProvider');
+  }
+  return context;
+};
+ ? 'USD' : 'VES';
+    const totalUsd = currency === 'USD' ? totalCost : totalCost / exchangeRate;
+    const totalBs = currency === 'VES' ? totalCost : totalCost * exchangeRate;
+    return {
+      id: `purchase-${crypto.randomUUID()}`, supplierId: null,
+      purchasedAt: new Date().toISOString(), currency, exchangeRate, totalUsd, totalBs,
+      lines: [{ articleId, quantity, unit,
+        unitPriceUsd: quantity > 0 ? totalUsd / quantity : 0,
+        unitPriceBs: quantity > 0 ? totalBs / quantity : 0,
+        lineTotalUsd: totalUsd, lineTotalBs: totalBs }],
+    };
+  };
+
   const addInsumo = (
     newInsumoData: Omit<Insumo, 'id' | 'gastada' | 'restante' | 'status' | 'createdAt'>
   ) => {
@@ -441,6 +1056,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
 
     setInsumos((prev) => [newInsumo, ...prev]);
+    if (newInsumo.cantidad > 0 && newInsumo.precio >= 0) {
+      setPurchases((prev) => [createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumo.precio, newInsumo.unidad), ...prev]);
+    }
   };
 
   const updateInsumo = (updated: Insumo) => {
