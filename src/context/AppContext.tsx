@@ -1406,6 +1406,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setRecetas(initialRecetas);
     setLotes(initialLotes);
     setProductionRecords([]);
+    setExpenses([]);
+    setEquipment([]);
+    setProductionPlans([]);
     setVentas(initialVentas);
     setClientes(initialClientes);
     setPurchases([]);
@@ -1422,6 +1425,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       recetas,
       lotes,
       productionRecords,
+      expenses,
+      equipment,
+      productionPlans,
       ventas,
       clientes,
       purchases,
@@ -1440,6 +1446,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.recetas) setRecetas(parsed.recetas);
         if (parsed.lotes) setLotes(parsed.lotes);
         if (Array.isArray(parsed.productionRecords)) setProductionRecords(parsed.productionRecords);
+        if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
+        if (Array.isArray(parsed.equipment)) setEquipment(parsed.equipment);
+        if (Array.isArray(parsed.productionPlans)) setProductionPlans(parsed.productionPlans);
         if (parsed.ventas) setVentas(parsed.ventas);
         if (parsed.clientes) setClientes(parsed.clientes);
         if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
@@ -1493,6 +1502,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         recetas,
         lotes,
         productionRecords,
+        expenses,
+        equipment,
+        productionPlans,
         ventas,
         clientes,
         purchases,
@@ -1524,6 +1536,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         elaborarReceta,
         markProductionRecordWasted,
         releaseProductionRecord,
+        addExpense,
+        deleteExpense,
+        addEquipment,
+        updateEquipment,
+        deleteEquipment,
+        addProductionPlan,
+        cancelProductionPlan,
+        deleteProductionPlan,
         updateLote,
         deleteLote,
         addVenta,
