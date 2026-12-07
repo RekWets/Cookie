@@ -520,7 +520,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     articleNameSnapshot = ''
   ): PurchaseRecord => {
     const exchangeRate = config.tasaCambioBsUSD;
-    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) return { success: false, error: 'Configura una tasa de cambio válida antes de registrar la compra.' };
+    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Configura una tasa de cambio válida antes de registrar la compra.');
     const totalUsd = currency === 'USD' ? totalCost : totalCost / exchangeRate;
     const totalBs = currency === 'VES' ? totalCost : totalCost * exchangeRate;
 
@@ -546,7 +546,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const convertPurchaseAmountToMainCurrency = (amount: number, currency: PurchaseRecord['currency']) => {
-    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const exchangeRate = config.tasaCambioBsUSD;
+    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Configura una tasa de cambio válida antes de registrar la compra.');
     const mainCurrency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES';
     if (currency === mainCurrency) return amount;
     return mainCurrency === 'USD' ? amount / exchangeRate : amount * exchangeRate;
