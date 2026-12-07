@@ -40,6 +40,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
 
   // Precios
   const [tipoPrecio, setTipoPrecio] = useState<'total' | 'por_paquete'>('total');
+  const [monedaCompra, setMonedaCompra] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
   const [precioTotal, setPrecioTotal] = useState<number>(insumoToEdit?.precio || 36.0);
   const [precioPorPaquete, setPrecioPorPaquete] = useState<number>(
     insumoToEdit?.precio && insumoToEdit?.paquetes
@@ -65,6 +66,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
       setCantidadDirecta(insumoToEdit.cantidad);
       setUnidadDirecta(insumoToEdit.unidad);
       setPrecioTotal(insumoToEdit.precio);
+      setMonedaCompra(config.monedaPrincipal === '$' ? 'USD' : 'VES');
     } else {
       setNombre('');
       setProveedor('');
@@ -74,6 +76,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
       setUnidadPaquete('kg');
       setPrecioTotal(36.0);
       setPrecioPorPaquete(3.6);
+      setMonedaCompra(config.monedaPrincipal === '$' ? 'USD' : 'VES');
       setCantidadDirecta(10);
       setUnidadDirecta('kg');
     }
@@ -178,7 +181,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
           precio: precioTotal,
           cantidad: calculo.cantidadTotal,
           gastada: nuevaGastada,
-          restante: Math.max(0, calculo.cantidadTotal - nuevaGastada),
+          restante: insumoToEdit.restante,
           unidad: calculo.unidadPrincipal,
           fechaCaducidad,
           proveedor,
@@ -201,7 +204,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
           unidadPaquete: registroPorPaquetes ? unidadPaquete : undefined,
           costoPorPaquete: registroPorPaquetes ? precioPorPaquete : undefined,
           costoPorUnidadBase: calculo.costoUnitario,
-        });
+        }, monedaCompra);
       }
       onClose();
     }, insumoToEdit ? `actualizar el insumo "${nombre}"` : `registrar el nuevo insumo "${nombre}" con control de peso`);
@@ -417,7 +420,7 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
-                Precio de Compra ({config.monedaPrincipal}):
+                Precio de Compra ({monedaCompra === 'USD' ? 'USD ($)' : 'VES (Bs)'}):
               </label>
               {registroPorPaquetes && (
                 <div className="flex items-center gap-2 text-[10px]">
@@ -446,6 +449,20 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
                 </div>
               )}
             </div>
+
+            {!insumoToEdit && (
+              <div className="space-y-1">
+                <label className="text-[10px] text-[#7A5B49]">Moneda de esta compra:</label>
+                <select
+                  value={monedaCompra}
+                  onChange={(e) => setMonedaCompra(e.target.value as 'USD' | 'VES')}
+                  className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 rounded-xl text-xs font-medium"
+                >
+                  <option value="USD">Dólares (USD)</option>
+                  <option value="VES">Bolívares (VES)</option>
+                </select>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

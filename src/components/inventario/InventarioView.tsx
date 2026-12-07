@@ -17,7 +17,8 @@ import {
   Package,
   Scale,
 } from 'lucide-react';
-import { formatDualUnit, isWeightUnit, isVolumeUnit } from '../../utils/units';
+import { formatDualUnit } from '../../utils/units';
+import { CompraModal } from './CompraModal';
 
 interface InventarioViewProps {
   onOpenNewInsumoModal: () => void;
@@ -31,6 +32,9 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   const {
     insumos,
     purchases,
+    suppliers,
+    adjustPhysicalStock,
+    inventoryMovements,
     deleteInsumo,
     restockInsumo,
     executeWithAdminAuth,
@@ -38,13 +42,31 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
     config,
   } = useApp();
 
+  const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
+  const [adjustModalItem, setAdjustModalItem] = useState<Insumo | null>(null);
+  const [physicalCount, setPhysicalCount] = useState(0);
+  const [adjustReason, setAdjustReason] = useState('Conteo físico de inventario');
+  const [adjustError, setAdjustError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | InsumoStatus>('Todos');
+  const [purchaseHistorySearch, setPurchaseHistorySearch] = useState('');
+  const [showAllPurchases, setShowAllPurchases] = useState(false);
 
   // Modal / Prompt de Reabastecimiento
   const [restockModalItem, setRestockModalItem] = useState<Insumo | null>(null);
   const [restockAmount, setRestockAmount] = useState<number>(5);
   const [restockCost, setRestockCost] = useState<number>(50);
+  const [restockCurrency, setRestockCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
+
+  const filteredPurchases = useMemo(() => {
+    const term = purchaseHistorySearch.trim().toLocaleLowerCase();
+    if (!term) return purchases;
+    return purchases.filter((purchase) => {
+      const supplierName = suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? '';
+      const articleNames = purchase.lines.map((line) => insumos.find((item) => item.id === line.articleId)?.nombre ?? '').join(' ');
+      return supplierName.toLocaleLowerCase().includes(term) || articleNames.toLocaleLowerCase().includes(term);
+    });
+  }, [purchases, suppliers, insumos, purchaseHistorySearch]);
 
   // Stats
   const stats = useMemo(() => {
@@ -70,7 +92,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
     if (!restockModalItem) return;
 
     executeWithAdminAuth(() => {
-      restockInsumo(restockModalItem.id, restockAmount, restockCost);
+      restockInsumo(restockModalItem.id, restockAmount, restockCost, restockCurrency);
       setRestockModalItem(null);
     }, `reabastecer ${restockAmount} ${restockModalItem.unidad} de ${restockModalItem.nombre}`);
   };
@@ -87,6 +109,14 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
             Seguimiento en tiempo real de insumos comprados, consumidos y restantes.
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => setPurchaseModalOpen(true)}
+          className="px-4 py-2.5 rounded-xl border border-[#3E2010]/20 bg-white text-[#3E2010] text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-all self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Registrar compra</span>
+        </button>
         <button
           onClick={onOpenNewInsumoModal}
           className="px-4 py-2.5 rounded-xl bg-[#3E2010] hover:bg-[#28150A] text-white text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-all self-start sm:self-auto"
@@ -94,6 +124,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           <Plus className="w-4 h-4" />
           <span>+ Registrar Insumo</span>
         </button>
+        </div>
       </div>
 
       {/* KPI Stats */}
@@ -308,11 +339,19 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                             setRestockModalItem(item);
                             setRestockAmount(item.cantidad > 10 ? 10 : 5);
                             setRestockCost(item.precio);
+                            setRestockCurrency(config.monedaPrincipal === '$' ? 'USD' : 'VES');
                           }}
                           title="Reabastecer existencias"
                           className="p-1.5 rounded-lg text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
                         >
                           <RefreshCw className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => { setAdjustModalItem(item); setPhysicalCount(item.restante); setAdjustReason('Conteo físico de inventario'); setAdjustError(''); }}
+                          title="Ajustar existencia física"
+                          className="p-1.5 rounded-lg text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                        >
+                          <Scale className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onOpenEditInsumoModal(item)}
@@ -346,18 +385,23 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 
       {/* Historial de compras: conserva la moneda y tasa originales de cada operación. */}
       <section className="space-y-3">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-display font-bold text-lg text-[#2C1810] dark:text-[#F1EAE4]">Historial de compras</h2>
-            <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Últimos 20 registros. Los importes históricos no cambian cuando se actualiza la tasa.</p>
+            <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Consulta proveedor, insumos, importes originales y tasa aplicada.</p>
           </div>
-          <span className="text-[11px] text-[#8C6D58]">{purchases.length} compras registradas</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={purchaseHistorySearch} onChange={(e) => setPurchaseHistorySearch(e.target.value)} placeholder="Buscar proveedor o insumo..." className="min-w-48 rounded-lg border border-[#3E2010]/20 bg-white px-3 py-2 text-xs dark:bg-[#1E1613]" />
+            <button type="button" onClick={() => setShowAllPurchases((value) => !value)} className="rounded-lg border border-[#3E2010]/20 px-3 py-2 text-xs font-semibold text-[#5C3D2E] dark:text-[#E8C39E]">{showAllPurchases ? 'Ver últimos 20' : 'Ver todo'}</button>
+            <span className="text-[11px] text-[#8C6D58]">{filteredPurchases.length} compras</span>
+          </div>
         </div>
         <div className="overflow-x-auto rounded-2xl border border-[#3E2010]/15 dark:border-[#38261E] bg-white dark:bg-[#1E1613] shadow-2xs">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#F1ECE4] dark:bg-[#2A1F1B] text-[#5C3D2E] dark:text-[#E5D5C9]">
                 <th className="py-3 px-4 font-semibold">Fecha</th>
+                <th className="py-3 px-3 font-semibold">Proveedor</th>
                 <th className="py-3 px-3 font-semibold">Insumo</th>
                 <th className="py-3 px-3 font-semibold text-right">Cantidad</th>
                 <th className="py-3 px-3 font-semibold text-right">Total USD</th>
@@ -366,17 +410,18 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
-              {purchases.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
-              ) : purchases.slice(0, 20).flatMap((purchase) => purchase.lines.map((line, index) => {
+              {filteredPurchases.length === 0 ? (
+                <tr><td colSpan={7} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
+              ) : (showAllPurchases ? filteredPurchases : filteredPurchases.slice(0, 20)).flatMap((purchase) => purchase.lines.map((line, index) => {
                 const article = insumos.find((item) => item.id === line.articleId);
                 return (
                   <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
                     <td className="py-3 px-4 whitespace-nowrap">{new Date(purchase.purchasedAt).toLocaleString('es-VE')}</td>
+                    <td className="py-3 px-3">{purchase.supplierId ? (suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? 'Proveedor eliminado') : 'Sin proveedor'}</td>
                     <td className="py-3 px-3 font-medium">{article?.nombre ?? 'Insumo eliminado'}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.quantity} {line.unit}</td>
-                    <td className="py-3 px-3 text-right font-mono">{purchase.totalUsd.toFixed(2)} $</td>
-                    <td className="py-3 px-3 text-right font-mono">{purchase.totalBs.toFixed(2)} Bs</td>
+                    <td className="py-3 px-3 text-right font-mono">{line.lineTotalUsd.toFixed(2)} $</td>
+                    <td className="py-3 px-3 text-right font-mono">{line.lineTotalBs.toFixed(2)} Bs</td>
                     <td className="py-3 px-4 text-right font-mono">{purchase.exchangeRate.toFixed(4)} Bs/$</td>
                   </tr>
                 );
@@ -385,6 +430,73 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           </table>
         </div>
       </section>
+
+      {adjustModalItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              executeWithAdminAuth(() => {
+                const result = adjustPhysicalStock(adjustModalItem.id, physicalCount, adjustReason);
+                if (!result.success) { setAdjustError(result.error || 'No se pudo ajustar.'); return; }
+                setAdjustModalItem(null);
+              }, 'ajustar la existencia física de ' + adjustModalItem.nombre);
+            }}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#3E2010]/20 bg-white p-5 shadow-2xl dark:bg-[#1E1714]"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-base font-bold text-[#2C1810] dark:text-[#F1EAE4]">Conteo físico: {adjustModalItem.nombre}</h3>
+              <button type="button" onClick={() => setAdjustModalItem(null)} className="p-1 text-[#8C6D58]">✕</button>
+            </div>
+            <p className="text-xs text-[#8C6D58]">Registra cuánto queda realmente. Este ajuste no modifica lo consumido en producción ni las compras acumuladas.</p>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Existencia física contada ({adjustModalItem.unidad})</label>
+              <input type="number" min="0" step="any" required value={physicalCount} onChange={(e) => setPhysicalCount(Number(e.target.value))} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-sm dark:bg-[#261C18]" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Motivo del ajuste</label>
+              <input required value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-sm dark:bg-[#261C18]" />
+            </div>
+            <p className="text-[11px] text-[#8C6D58]">Saldo anterior: {adjustModalItem.restante} {adjustModalItem.unidad} · Diferencia: {(physicalCount - adjustModalItem.restante).toFixed(3)} {adjustModalItem.unidad}</p>
+            {adjustError && <p role="alert" className="text-xs text-red-600">{adjustError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAdjustModalItem(null)} className="rounded-xl border border-[#3E2010]/20 px-4 py-2 text-xs">Cancelar</button>
+              <button type="submit" className="rounded-xl bg-[#3E2010] px-4 py-2 text-xs font-semibold text-white">Guardar ajuste</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-display font-bold text-lg text-[#2C1810] dark:text-[#F1EAE4]">Ajustes de existencia física</h2>
+          <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Historial separado del consumo de producción. Los ajustes no cambian las compras ni las cantidades gastadas.</p>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-[#3E2010]/15 bg-white shadow-2xs dark:border-[#38261E] dark:bg-[#1E1613]">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead><tr className="bg-[#F1ECE4] text-[#5C3D2E] dark:bg-[#2A1F1B] dark:text-[#E5D5C9]">
+              <th className="px-4 py-3">Fecha</th><th className="px-3 py-3">Insumo</th><th className="px-3 py-3 text-right">Anterior</th><th className="px-3 py-3 text-right">Contado</th><th className="px-3 py-3 text-right">Diferencia</th><th className="px-4 py-3">Motivo</th>
+            </tr></thead>
+            <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
+              {inventoryMovements.length === 0 ? (
+                <tr><td colSpan={6} className="py-7 text-center text-[#8C6D58]">Todavía no hay ajustes físicos.</td></tr>
+              ) : inventoryMovements.slice(0, 20).map((movement) => {
+                const unit = movement.unit;
+                return <tr key={movement.id} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
+                  <td className="whitespace-nowrap px-4 py-3">{new Date(movement.occurredAt).toLocaleString('es-VE')}</td>
+                  <td className="px-3 py-3 font-medium">{movement.articleNameSnapshot}</td>
+                  <td className="px-3 py-3 text-right font-mono">{movement.previousRemaining} {unit}</td>
+                  <td className="px-3 py-3 text-right font-mono">{movement.countedRemaining} {unit}</td>
+                  <td className={`px-3 py-3 text-right font-mono font-semibold ${movement.difference < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{movement.difference > 0 ? '+' : ''}{movement.difference.toFixed(3)} {unit}</td>
+                  <td className="px-4 py-3">{movement.reason}</td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <CompraModal isOpen={purchaseModalOpen} onClose={() => setPurchaseModalOpen(false)} />
 
       {/* Reabastecer Quick Modal */}
       {restockModalItem && (
@@ -419,8 +531,20 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               </div>
 
               <div className="space-y-1">
+                <label className="text-[11px] font-medium text-[#7A5B49]">Moneda de la compra:</label>
+                <select
+                  value={restockCurrency}
+                  onChange={(e) => setRestockCurrency(e.target.value as 'USD' | 'VES')}
+                  className="w-full py-2 px-3 bg-[#FBF9F6] border border-[#3E2010]/20 rounded-xl text-xs"
+                >
+                  <option value="USD">Dólares (USD)</option>
+                  <option value="VES">Bolívares (VES)</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
                 <label className="text-[11px] font-medium text-[#7A5B49]">
-                  Costo de esta compra ({config.monedaPrincipal}):
+                  Costo de esta compra ({restockCurrency === 'USD' ? 'USD ($)' : 'VES (Bs)'}):
                 </label>
                 <input
                   type="number"

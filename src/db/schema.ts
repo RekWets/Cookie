@@ -88,6 +88,23 @@ export interface ProductionRecord extends IdentifiedRecord {
  * Las compras guardan la moneda y tasa originales. El artículo mantiene
  * el precio vigente de la compra más reciente, no un promedio ponderado.
  */
+export interface SupplierRecord extends IdentifiedRecord {
+  name: string;
+  phone: string;
+  notes: string;
+}
+
+export interface InventoryMovement extends IdentifiedRecord {
+  articleId: string;
+  articleNameSnapshot: string;
+  unit: string;
+  previousRemaining: number;
+  countedRemaining: number;
+  difference: number;
+  reason: string;
+  occurredAt: string;
+}
+
 export interface PurchaseRecord extends IdentifiedRecord {
   supplierId: string | null;
   purchasedAt: string;
