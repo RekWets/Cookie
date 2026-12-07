@@ -18,7 +18,7 @@ import {
   initialLotes,
   initialVentas,
 } from '../data/initialData';
-import { convertUnit, formatDualUnit } from '../utils/units';
+import { convertUnit } from '../utils/units';
 
 interface AppContextType {
   // Estado
