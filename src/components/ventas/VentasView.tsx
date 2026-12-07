@@ -37,6 +37,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
 }) => {
   const {
     lotes,
+    productionRecords,
     ventas,
     clientes,
     selectedLoteId,
@@ -57,6 +58,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const [clienteId, setClienteId] = useState<string>('');
   const [cantidadComprada, setCantidadComprada] = useState<number>(1);
   const [pagadas, setPagadas] = useState<number>(1);
+  const [selectedProductUnitIds, setSelectedProductUnitIds] = useState<string[]>([]);
+  const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
   const [referenciaPago, setReferenciaPago] = useState<string>('');
   const [statusVenta, setStatusVenta] = useState<VentaStatus>('Pagado');
@@ -77,6 +80,46 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const currentLote = useMemo(() => {
     return lotes.find((l) => l.id === selectedLoteId) || lotes[0] || null;
   }, [lotes, selectedLoteId]);
+
+  const batchHasIndividualUnits = useMemo(
+    () => Boolean(currentLote && productionRecords.some((record) => record.batchId === currentLote.id)),
+    [currentLote, productionRecords]
+  );
+  const availableUnitRecords = useMemo(() => productionRecords
+    .filter((record) => record.batchId === currentLote?.id && record.status === 'available')
+    .sort((a, b) => new Date(a.createdAt || '').getTime() - new Date(b.createdAt || '').getTime()),
+  [productionRecords, currentLote]);
+
+  React.useEffect(() => {
+    if (!currentLote || !batchHasIndividualUnits) {
+      setSelectedProductUnitIds([]);
+      setPaidProductUnitIds([]);
+      return;
+    }
+    const initialIds = availableUnitRecords.slice(0, 1).map((record) => record.id);
+    setSelectedProductUnitIds(initialIds);
+    setPaidProductUnitIds(initialIds);
+    setCantidadComprada(initialIds.length);
+    setPagadas(initialIds.length);
+    setStatusVenta(initialIds.length ? 'Pagado' : 'Sin pagar');
+  }, [currentLote?.id, batchHasIndividualUnits, availableUnitRecords]);
+
+  const handleProductUnitToggle = (id: string, checked: boolean) => {
+    const nextSelected = checked ? [...selectedProductUnitIds, id] : selectedProductUnitIds.filter((item) => item !== id);
+    const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
+    setSelectedProductUnitIds(nextSelected);
+    setPaidProductUnitIds(nextPaid);
+    setCantidadComprada(nextSelected.length);
+    setPagadas(nextPaid.length);
+    setStatusVenta(nextPaid.length === nextSelected.length && nextSelected.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
+  };
+
+  const handlePaidUnitToggle = (id: string, checked: boolean) => {
+    const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
+    setPaidProductUnitIds(nextPaid);
+    setPagadas(nextPaid.length);
+    setStatusVenta(nextPaid.length === selectedProductUnitIds.length && selectedProductUnitIds.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
+  };
 
   // Ventas asociadas al lote seleccionado
   const loteVentas = useMemo(() => {
@@ -130,6 +173,10 @@ export const VentasView: React.FC<VentasViewProps> = ({
       setFormError('La cantidad comprada debe ser mayor a 0.');
       return;
     }
+    if (batchHasIndividualUnits && selectedProductUnitIds.length !== cantidadComprada) {
+      setFormError('Selecciona las unidades individuales que deseas vender.');
+      return;
+    }
     if (cantidadComprada > currentLote.unidadesRestantes) {
       setFormError(
         `No hay suficientes unidades disponibles. Solo quedan ${currentLote.unidadesRestantes} porciones en inventario.`
@@ -152,6 +199,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
 
       const saleResult = addVenta({
         loteId: currentLote.id,
+        productUnitIds: batchHasIndividualUnits ? selectedProductUnitIds : undefined,
+        paidProductUnitIds: batchHasIndividualUnits ? paidProductUnitIds : undefined,
         productoNombre: currentLote.nombre,
         clienteId: selectedClient.id,
         clienteNombre: selectedClient.nombre,
@@ -176,6 +225,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
       // Reset form
       setCantidadComprada(1);
       setPagadas(1);
+      setSelectedProductUnitIds([]);
+      setPaidProductUnitIds([]);
       setNota('');
       setReferenciaPago('');
 
@@ -566,35 +617,49 @@ export const VentasView: React.FC<VentasViewProps> = ({
                         </select>
                       </div>
 
-                      {/* Cantidad Comprada */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">
-                          Cantidad Comprada:
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={currentLote.unidadesRestantes || 1}
-                          value={cantidadComprada}
-                          onChange={(e) => handleCantidadChange(parseInt(e.target.value) || 1)}
-                          className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                        />
-                      </div>
+                      {/* Unidades a vender */}
+                      {batchHasIndividualUnits ? (
+                        <div className="space-y-1 sm:col-span-2">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Selecciona las unidades individuales que se venden:</label>
+                          <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
+                            {availableUnitRecords.length === 0 ? <p className="p-2 text-[10px] text-[#8C6D58]">No hay unidades disponibles en este lote.</p> : availableUnitRecords.map((record) => (
+                              <label key={record.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] hover:bg-white dark:hover:bg-[#1E1714]">
+                                <input type="checkbox" checked={selectedProductUnitIds.includes(record.id)} onChange={(e) => handleProductUnitToggle(record.id, e.target.checked)} />
+                                <span className="font-mono">{record.id.slice(-8).toUpperCase()}</span>
+                                <span className="ml-auto text-[#8C6D58]">{formatMoney(record.totalCostUsd, '$')} costo</span>
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-[#8C6D58]">{selectedProductUnitIds.length} unidad(es) seleccionada(s)</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Cantidad Comprada:</label>
+                          <input type="number" min={1} max={currentLote.unidadesRestantes || 1} value={cantidadComprada} onChange={(e) => handleCantidadChange(parseInt(e.target.value) || 1)} className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]" />
+                        </div>
+                      )}
 
-                      {/* Pagadas */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">
-                          Pagadas:
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={cantidadComprada}
-                          value={pagadas}
-                          onChange={(e) => handlePagadasChange(parseInt(e.target.value) || 0)}
-                          className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                        />
-                      </div>
+                      {/* Unidades pagadas */}
+                      {batchHasIndividualUnits ? (
+                        <div className="space-y-1 sm:col-span-2">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Marca cuáles de esas unidades se pagan ahora:</label>
+                          <div className="max-h-32 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
+                            {availableUnitRecords.filter((record) => selectedProductUnitIds.includes(record.id)).map((record) => (
+                              <label key={record.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] hover:bg-white dark:hover:bg-[#1E1714]">
+                                <input type="checkbox" checked={paidProductUnitIds.includes(record.id)} onChange={(e) => handlePaidUnitToggle(record.id, e.target.checked)} />
+                                <span className="font-mono">{record.id.slice(-8).toUpperCase()}</span>
+                                <span className="ml-auto">Pagada completa</span>
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-[#8C6D58]">{paidProductUnitIds.length} pagada(s) de {selectedProductUnitIds.length} unidad(es) vendida(s)</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Pagadas:</label>
+                          <input type="number" min={0} max={cantidadComprada} value={pagadas} onChange={(e) => handlePagadasChange(parseInt(e.target.value) || 0)} className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]" />
+                        </div>
+                      )}
 
                       {/* Método de Pago */}
                       <div className="space-y-1">
