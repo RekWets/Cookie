@@ -109,6 +109,23 @@ export interface InventoryMovement extends IdentifiedRecord {
   occurredAt: string;
 }
 
+export interface PaymentRecord extends IdentifiedRecord {
+  saleId: string;
+  customerId: string;
+  customerNameSnapshot: string;
+  productUnitIds: string[];
+  unitCount: number;
+  currency: 'USD' | 'VES';
+  amountOriginal: number;
+  exchangeRate: number;
+  amountUsd: number;
+  amountBs: number;
+  method: string;
+  reference: string;
+  paidAt: string;
+  notes?: string;
+}
+
 export interface ExpenseRecord extends IdentifiedRecord {
   batchId: string;
   batchNameSnapshot: string;
