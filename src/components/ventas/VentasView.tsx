@@ -61,6 +61,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const [selectedProductUnitIds, setSelectedProductUnitIds] = useState<string[]>([]);
   const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
+  const [paymentCurrency, setPaymentCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
   const [referenciaPago, setReferenciaPago] = useState<string>('');
   const [statusVenta, setStatusVenta] = useState<VentaStatus>('Pagado');
   const [tipoVenta, setTipoVenta] = useState<TipoVenta>('Para llevar');
@@ -85,6 +86,13 @@ export const VentasView: React.FC<VentasViewProps> = ({
     () => Boolean(currentLote && productionRecords.some((record) => record.batchId === currentLote.id)),
     [currentLote, productionRecords]
   );
+  const currentUnitPriceUsd = useMemo(() => {
+    if (!currentLote) return 0;
+    return config.monedaPrincipal === '$' ? currentLote.precioVenta : currentLote.precioVenta / Math.max(config.tasaCambioBsUSD, 0.000001);
+  }, [currentLote, config.monedaPrincipal, config.tasaCambioBsUSD]);
+  const paymentAmountUsd = currentUnitPriceUsd * pagadas;
+  const paymentAmountOriginal = paymentCurrency === 'USD' ? paymentAmountUsd : paymentAmountUsd * config.tasaCambioBsUSD;
+
   const availableUnitRecords = useMemo(() => productionRecords
     .filter((record) => record.batchId === currentLote?.id && record.status === 'available')
     .sort((a, b) => new Date(a.createdAt || '').getTime() - new Date(b.createdAt || '').getTime()),
@@ -220,6 +228,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
         montoPagado,
         montoPendiente,
         metodoPago,
+        paymentCurrency,
         referenciaPago,
         tipo: tipoVenta,
         status: statusVenta,
@@ -702,6 +711,13 @@ export const VentasView: React.FC<VentasViewProps> = ({
                           <option value="Dólares Efectivo">Dólares Efectivo</option>
                           <option value="Ninguno">Ninguno (Fiado)</option>
                         </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Moneda del cobro:</label>
+                        <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                          <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
+                        </select>
+                        <p className="text-[9px] text-[#8C6D58]">Cobro de las unidades pagadas: {formatMoney(paymentAmountOriginal,paymentCurrency==='USD'?'$':'Bs')} · Equivalente {formatMoney(paymentAmountUsd,'$')} · Tasa {config.tasaCambioBsUSD}</p>
                       </div>
 
                       {/* Referencia */}
