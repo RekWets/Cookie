@@ -146,7 +146,9 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                       className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                         lote.status === 'En Venta'
                           ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
-                          : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                          : lote.status === 'Merma'
+                            ? 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300'
+                            : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
                       }`}
                     >
                       ● {lote.status}
