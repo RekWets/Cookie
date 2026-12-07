@@ -467,7 +467,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
                     <button
                       onClick={() => {
                         executeWithAdminAuth(() => {
-                          deleteLote(currentLote.id);
+                          const result = deleteLote(currentLote.id);
+                          if (!result.success) {
+                            window.alert(result.error || 'No se pudo eliminar el lote.');
+                            return;
+                          }
                           setConfirmDeleteLote(false);
                         }, `eliminar el lote "${currentLote.nombre}"`);
                       }}
