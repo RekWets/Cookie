@@ -26,7 +26,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   onClose,
   venta,
 }) => {
-  const { editVentaPayment, executeWithAdminAuth, formatMoney, config } = useApp();
+  const { editVentaPayment, executeWithAdminAuth, formatMoney, config, payments } = useApp();
 
   const [unidadesPagadas, setUnidadesPagadas] = useState<number>(0);
   const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
@@ -52,6 +52,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   if (!isOpen || !venta) return null;
 
   const hasIndividualUnits = (venta.productUnitIds?.length ?? 0) > 0;
+  const salePayments = payments.filter((payment) => payment.saleId === venta.id).sort((a,b)=>new Date(a.paidAt).getTime()-new Date(b.paidAt).getTime());
   const totalCompradas = venta.cantidadComprada;
   const unidadesSinPagar = Math.max(0, totalCompradas - unidadesPagadas);
   const montoPagado = unidadesPagadas * venta.precioUnitario;
@@ -214,6 +215,16 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
             <strong className="block font-mono text-base">{formatMoney(newPaymentOriginal, paymentCurrency === 'USD' ? '$' : 'Bs')}</strong>
             <span className="text-[10px] text-[#8C6D58]">Equivalente: {formatMoney(newPaymentUsd, '$')} · {newPaidCount} unidad(es) · Tasa {config.tasaCambioBsUSD}</span>
           </div>
+
+          <section className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-white p-3 dark:bg-[#1E1613]">
+            <h3 className="text-xs font-bold">Historial de cobros</h3>
+            {salePayments.length === 0 ? <p className="text-[10px] text-[#8C6D58]">No hay cobros desglosados para esta venta. Puede tratarse de un registro anterior al historial de pagos.</p> : salePayments.map((payment) => (
+              <div key={payment.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#3E2010]/10 pt-2">
+                <div><strong className="block text-[10px]">{new Date(payment.paidAt).toLocaleString('es-VE')} · {payment.method}</strong><span className="text-[9px] text-[#8C6D58]">{payment.unitCount} unidad(es){payment.reference ? ' · Ref. '+payment.reference : ''}</span>{payment.productUnitIds.length>0&&<span className="block max-w-xs truncate text-[9px] text-[#8C6D58]">IDs: {payment.productUnitIds.map(id=>id.slice(-6).toUpperCase()).join(', ')}</span>}</div>
+                <div className="text-right"><strong className="block font-mono text-xs">{formatMoney(payment.amountOriginal,payment.currency==='USD'?'$':'Bs')}</strong><span className="text-[9px] text-[#8C6D58]">{formatMoney(payment.amountUsd,'$')} · Tasa {payment.exchangeRate}</span></div>
+              </div>
+            ))}
+          </section>
 
           {/* Método de Pago & Referencia */}
           <div className="grid grid-cols-2 gap-3 pt-1">
