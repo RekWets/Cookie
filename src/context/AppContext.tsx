@@ -19,7 +19,7 @@ import {
   initialLotes,
   initialVentas,
 } from '../data/initialData';
-import { convertUnit } from '../utils/units';
+import { convertUnit, isWeightUnit, isVolumeUnit } from '../utils/units';
 import { COOKIE_STORES } from '../db/schema';
 import { getAllRecords, persistApplicationSnapshot } from '../db/database';
 import { migrateLegacyLocalStorage } from '../db/migrateLegacyLocalStorage';
@@ -752,7 +752,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         continue;
       }
 
-      // Convertir la cantidad requerida en la receta a la unidad base del insumo
+      // No se permite convertir entre dimensiones distintas (masa, volumen y unidades).
+      const unidadesCompatibles = ing.unidad === insumo.unidad ||
+        (isWeightUnit(ing.unidad) && isWeightUnit(insumo.unidad)) ||
+        (isVolumeUnit(ing.unidad) && isVolumeUnit(insumo.unidad));
+      if (!unidadesCompatibles) {
+        faltantes.push(`${ing.nombre} (unidad incompatible con el insumo del inventario)`);
+        continue;
+      }
+
+      // Convertir la cantidad requerida en la receta a la unidad del insumo.
       const cantidadEnUnidadInsumo = convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad);
 
       // Costo por unidad base de inventario
