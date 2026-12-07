@@ -111,7 +111,7 @@ interface AppContextType {
       nota?: string;
     }
   ) => { success: boolean; error?: string };
-  deleteVenta: (id: string) => void;
+  deleteVenta: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Clientes
   addCliente: (cliente: Omit<Cliente, 'id' | 'totalComprado' | 'totalDeuda' | 'createdAt'>) => Cliente;
@@ -1427,9 +1427,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true };
   };
 
-  const deleteVenta = (id: string) => {
+  const deleteVenta = (id: string): { success: boolean; error?: string } => {
     const ventaToDelete = ventas.find((v) => v.id === id);
-    if (!ventaToDelete) return;
+    if (!ventaToDelete) return { success: false, error: 'La venta ya no existe.' };
+    if (payments.some((payment) => payment.saleId === id) || ventaToDelete.unidadesPagadas > 0) {
+      return { success: false, error: 'No se puede eliminar una venta con cobros registrados. Conserva el historial de pagos y registra una corrección por separado.' };
+    }
 
     // Restaurar unidades al lote
     setLotes((prevLotes) =>
@@ -1470,6 +1473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     setVentas((prev) => prev.filter((v) => v.id !== id));
+    return { success: true };
   };
 
   // Configuraciones & Backup
