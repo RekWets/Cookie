@@ -83,7 +83,7 @@ interface AppContextType {
 
   // Operaciones Lotes
   updateLote: (lote: LoteProducto) => void;
-  deleteLote: (id: string) => void;
+  deleteLote: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Ventas
   addVenta: (venta: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => { success: boolean; error?: string };
@@ -984,12 +984,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLotes((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
   };
 
-  const deleteLote = (id: string) => {
+  const deleteLote = (id: string): { success: boolean; error?: string } => {
+    if (!lotes.some((lote) => lote.id === id)) return { success: false, error: 'El lote ya no existe.' };
+    if (productionRecords.some((record) => record.batchId === id)) return { success: false, error: 'No se puede eliminar un lote que conserva unidades individuales. Registra las ventas o mermas para conservar su trazabilidad.' };
+    if (ventas.some((sale) => sale.loteId === id)) return { success: false, error: 'No se puede eliminar un lote con ventas registradas; conserva el historial y corrige la venta si es necesario.' };
     setLotes((prev) => prev.filter((l) => l.id !== id));
-    setVentas((prev) => prev.filter((v) => v.loteId !== id));
-    if (selectedLoteId === id) {
-      setSelectedLoteId(null);
-    }
+    if (selectedLoteId === id) setSelectedLoteId(null);
+    return { success: true };
   };
 
   // Operaciones Clientes
