@@ -16,6 +16,7 @@ import { GastosView } from './components/gastos/GastosView';
 import { EquiposView } from './components/equipos/EquiposView';
 import { PlanificacionView } from './components/planificacion/PlanificacionView';
 import { PedidosView } from './components/pedidos/PedidosView';
+import { ReportesView } from './components/reportes/ReportesView';
 import { ActividadView } from './components/actividad/ActividadView';
 import { AjustesView } from './components/ajustes/AjustesView';
 import { AyudaView } from './components/ayuda/AyudaView';
@@ -133,6 +134,8 @@ const MainLayout: React.FC = () => {
         return 'Productos Terminados';
       case 'pedidos':
         return 'Pedidos y Encargos';
+      case 'reportes':
+        return 'Reportes y Resultados';
       case 'gastos':
         return 'Gastos por Lote';
       case 'equipos':
@@ -334,6 +337,7 @@ const MainLayout: React.FC = () => {
           )}
 
           {activeNavTab === 'pedidos' && <PedidosView />}
+          {activeNavTab === 'reportes' && <ReportesView />}
           {activeNavTab === 'gastos' && <GastosView />}
           {activeNavTab === 'equipos' && <EquiposView />}
           {activeNavTab === 'planificacion' && <PlanificacionView />}
