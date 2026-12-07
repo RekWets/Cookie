@@ -65,6 +65,8 @@ export interface MoneySnapshot {
  * Para tres tortas se crean tres registros, aunque compartan receta y fecha.
  */
 export interface ProductionRecord extends IdentifiedRecord {
+  /** Lote que agrupa las unidades producidas en una misma elaboración. */
+  batchId: string;
   recipeId: string;
   productName: string;
   quantity: 1;
@@ -81,7 +83,8 @@ export interface ProductionRecord extends IdentifiedRecord {
     totalCostUsd: number;
   }>;
   totalCostUsd: number;
-  status: 'available' | 'sold' | 'wasted';
+  status: 'available' | 'reserved' | 'sold' | 'wasted';
+  wasteReason?: string;
 }
 
 /**
