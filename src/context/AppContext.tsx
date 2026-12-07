@@ -97,7 +97,7 @@ interface AppContextType {
       referenciaPago?: string;
       nota?: string;
     }
-  ) => void;
+  ) => { success: boolean; error?: string };
   deleteVenta: (id: string) => void;
 
   // Operaciones Clientes
