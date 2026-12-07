@@ -127,6 +127,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
     setPaidProductUnitIds(nextPaid);
     setCantidadComprada(nextSelected.length);
     setPagadas(nextPaid.length);
+    if (nextPaid.length === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     setStatusVenta(nextPaid.length === nextSelected.length && nextSelected.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
   };
 
@@ -134,6 +136,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
     const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
     setPaidProductUnitIds(nextPaid);
     setPagadas(nextPaid.length);
+    if (nextPaid.length === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     setStatusVenta(nextPaid.length === selectedProductUnitIds.length && selectedProductUnitIds.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
   };
 
