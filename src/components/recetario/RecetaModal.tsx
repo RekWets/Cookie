@@ -162,7 +162,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
       alert('Por favor agrega al menos un ingrediente para la receta');
       return;
     }
-    if (!Number.isFinite(porcionesBase) || porcionesBase <= 0 || !Number.isFinite(precioSugeridoVenta) || precioSugeridoVenta < 0 || escalas.length === 0 || escalas.some((scale) => !Number.isFinite(scale.multiplicador) || scale.multiplicador <= 0)) {
+    if (!Number.isFinite(porcionesBase) || porcionesBase <= 0 || !Number.isFinite(precioSugeridoVenta) || precioSugeridoVenta < 0 || escalas.length === 0 || escalas.some((scale) => !scale.etiqueta.trim() || !Number.isFinite(scale.multiplicador) || scale.multiplicador <= 0) || new Set(escalas.map((scale) => scale.multiplicador)).size !== escalas.length) {
       alert('Revisa el rendimiento y el precio de venta de la receta.');
       return;
     }
