@@ -108,6 +108,8 @@ export interface Venta {
   /** Precio y total congelados en USD para nuevos registros. */
   precioUnitarioUsd?: number;
   montoTotalUsd?: number;
+  montoPagadoUsd?: number;
+  montoPendienteUsd?: number;
   paymentCurrency?: 'USD' | 'VES';
   montoTotal: number;
   montoPagado: number;
@@ -128,6 +130,8 @@ export interface Cliente {
   referencia: string; // e.g. "Hermana de Nelson", "Cliente frecuente", "Oficina 4"
   totalComprado: number;
   totalDeuda: number;
+  totalCompradoUsd?: number;
+  totalDeudaUsd?: number;
   createdAt: string;
 }
 
