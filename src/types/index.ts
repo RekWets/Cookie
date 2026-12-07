@@ -72,7 +72,9 @@ export interface LoteProducto {
   unidadesVendidas: number;
   unidadesRestantes: number;
   unidadesReservadas?: number;
-  precioVenta: number; // en Bs o $ según configuración
+  precioVenta: number;
+  /** Precio de venta unitario congelado en USD para esta producción. */
+  precioVentaUsd?: number; // en Bs o $ según configuración
   costoTotalMateriales: number;
   costoUnitario: number;
   gananciaEstimada: number;
