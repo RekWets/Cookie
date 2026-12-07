@@ -84,6 +84,7 @@ export interface ProductionRecord extends IdentifiedRecord {
     totalCostUsd: number;
   }>;
   totalCostUsd: number;
+  salePriceUsd: number;
   status: 'available' | 'reserved' | 'sold' | 'wasted';
   wasteReason?: string;
 }
