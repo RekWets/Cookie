@@ -167,6 +167,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const handlePagadasChange = (val: number) => {
     const p = Math.max(0, Math.min(val, cantidadComprada));
     setPagadas(p);
+    if (p === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     if (p === cantidadComprada) {
       setStatusVenta('Pagado');
     } else if (p === 0) {
@@ -180,6 +182,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
     const c = Math.max(1, val);
     setCantidadComprada(c);
     setPagadas(c);
+    if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     setStatusVenta('Pagado');
   };
 
