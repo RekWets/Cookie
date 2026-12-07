@@ -587,6 +587,12 @@ export const VentasView: React.FC<VentasViewProps> = ({
                   </div>
                 </div>
 
+                {(currentLote.unidadesReservadas ?? 0) > 0 && (
+                  <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                    Este lote tiene {currentLote.unidadesReservadas} unidad(es) reservada(s) para encargos. Esas unidades no aparecen como disponibles para ventas generales.
+                  </div>
+                )}
+
                 {/* FORMULARIO DE INSERCIÓN DE VENTA (Screenshots 1 & 3) */}
                 <div className="bg-white dark:bg-[#1E1613] p-5 sm:p-6 rounded-2xl border border-[#3E2010]/15 dark:border-[#3D281E] shadow-xs">
                   <div className="flex items-center justify-between mb-4">
