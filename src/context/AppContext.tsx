@@ -1014,7 +1014,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (lote.id !== record.batchId) return lote;
       const unidadesRestantes = record.status === 'available' ? Math.max(0, lote.unidadesRestantes - 1) : lote.unidadesRestantes;
       const unidadesReservadas = record.status === 'reserved' ? Math.max(0, (lote.unidadesReservadas ?? 0) - 1) : (lote.unidadesReservadas ?? 0);
-      const status = unidadesRestantes > 0 ? 'En Venta' : unidadesReservadas > 0 ? 'Reservadas' : lote.unidadesVendidas > 0 ? 'Vendidas' : 'En proceso';
+      const batchRecords = productionRecords.filter((item) => item.batchId === lote.id);
+      const allUnitsWasted = batchRecords.length > 0 && batchRecords.every((item) => item.status === 'wasted' || item.id === id);
+      const status = unidadesRestantes > 0 ? 'En Venta' : unidadesReservadas > 0 ? 'Reservadas' : lote.unidadesVendidas > 0 ? 'Vendidas' : allUnitsWasted ? 'Merma' : 'En proceso';
       return { ...lote, unidadesRestantes, unidadesReservadas, status };
     }));
     return { success: true };
