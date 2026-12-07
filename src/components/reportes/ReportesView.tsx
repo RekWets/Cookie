@@ -29,7 +29,7 @@ export const ReportesView:React.FC=()=>{
    const materialCostSold=materialCostPerUnit*unitsSold;
    const expenseMain=batchExpenses.reduce((sum,expense)=>sum+(config.monedaPrincipal==='$'?expense.amountUsd:expense.amountBs),0);
    const expenseCostSold=lote.unidadesProducidas>0?expenseMain/lote.unidadesProducidas*unitsSold:0;
-   const produced=inRange(lote.fecha)?lote.unidadesProducidas:0;
+   const produced=inRange(lote.fechaElaboracion)?lote.unidadesProducidas:0;
    return {lote,produced,unitsSold,revenue,collections,receivables,materialCostSold,expenseMain,expenseCostSold,profit:revenue-materialCostSold-expenseCostSold,hasActivity:produced>0||unitsSold>0||batchPayments.length>0||batchExpenses.length>0};
  }).filter(row=>row.hasActivity),[lotes,ventas,expenses,payments,from,to,config.monedaPrincipal]);
  const totals=useMemo(()=>rows.reduce((a,r)=>({
