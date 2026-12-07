@@ -181,3 +181,29 @@ export async function getPendingSyncOperations(): Promise<SyncOperation[]> {
   await done;
   return result;
 }
+
+
+/**
+ * Reemplaza el contenido de un almacén en una sola transacción.
+ * Se utiliza para mantener un espejo local íntegro del estado legado mientras
+ * migramos gradualmente las operaciones a servicios transaccionales.
+ */
+export async function replaceAllRecords<T extends IdentifiedRecord>(
+  storeName: CookieStoreName,
+  records: T[]
+): Promise<void> {
+  const db = await openCookieDatabase();
+  const tx = db.transaction(storeName, 'readwrite');
+  const done = transactionDone(tx);
+  const store = tx.objectStore(storeName);
+
+  try {
+    store.clear();
+    for (const record of records) store.put(record);
+  } catch (error) {
+    try { tx.abort(); } catch { /* La transacción ya pudo haber terminado. */ }
+    throw error;
+  }
+
+  await done;
+}
