@@ -481,8 +481,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
               {inventoryMovements.length === 0 ? (
                 <tr><td colSpan={6} className="py-7 text-center text-[#8C6D58]">Todavía no hay ajustes físicos.</td></tr>
               ) : inventoryMovements.slice(0, 20).map((movement) => {
-                const article = insumos.find((item) => item.id === movement.articleId);
-                const unit = article?.unidad ?? '';
+                const unit = movement.unit;
                 return <tr key={movement.id} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
                   <td className="whitespace-nowrap px-4 py-3">{new Date(movement.occurredAt).toLocaleString('es-VE')}</td>
                   <td className="px-3 py-3 font-medium">{movement.articleNameSnapshot}</td>
