@@ -19,6 +19,9 @@ import {
   initialVentas,
 } from '../data/initialData';
 import { convertUnit } from '../utils/units';
+import { COOKIE_STORES } from '../db/schema';
+import { getAllRecords, replaceAllRecords } from '../db/database';
+import { migrateLegacyLocalStorage } from '../db/migrateLegacyLocalStorage';
 
 interface AppContextType {
   // Estado
@@ -126,6 +129,8 @@ const STORAGE_KEYS = {
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState<string | null>(null);
   // Configuración
   const [config, setConfig] = useState<ConfiguracionApp>(() => {
     const saved = localStorage.getItem(STORAGE_KEYS.CONFIG);
@@ -184,6 +189,82 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     timestamp: string;
     subject: string;
   } | null>(null);
+
+  // Inicializar IndexedDB y migrar sin borrar el respaldo legado.
+  useEffect(() => {
+    let cancelled = false;
+
+    const initializeStorage = async () => {
+      try {
+        const migration = await migrateLegacyLocalStorage();
+        if (migration.status === 'needs-review') {
+          throw new Error(
+            `Los datos anteriores necesitan revisión antes de abrir Cookie:\\n- ${migration.warnings.join('\\n- ')}`
+          );
+        }
+
+        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes] =
+          await Promise.all([
+            getAllRecords<ConfiguracionApp & { id: string }>(COOKIE_STORES.config),
+            getAllRecords<Insumo>(COOKIE_STORES.articles),
+            getAllRecords<Receta>(COOKIE_STORES.recipes),
+            getAllRecords<LoteProducto>(COOKIE_STORES.productionBatches),
+            getAllRecords<Venta>(COOKIE_STORES.sales),
+            getAllRecords<Cliente>(COOKIE_STORES.customers),
+          ]);
+
+        if (cancelled) return;
+
+        if (savedConfig[0]) {
+          const configData = Object.fromEntries(
+            Object.entries(savedConfig[0]).filter(([key]) => key !== 'id')
+          ) as ConfiguracionApp;
+          setConfig(configData);
+        }
+        if (savedInsumos.length) setInsumos(savedInsumos);
+        if (savedRecetas.length) setRecetas(savedRecetas);
+        if (savedLotes.length) setLotes(savedLotes);
+        if (savedVentas.length) setVentas(savedVentas);
+        if (savedClientes.length) setClientes(savedClientes);
+
+        setStorageReady(true);
+      } catch (error) {
+        if (!cancelled) {
+          setStorageError(
+            error instanceof Error ? error.message : 'No se pudo inicializar el almacenamiento local.'
+          );
+        }
+      }
+    };
+
+    void initializeStorage();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persistir una copia estructurada en IndexedDB. localStorage se conserva
+  // como respaldo compatible durante esta etapa de transición.
+  useEffect(() => {
+    if (!storageReady || storageError) return;
+
+    const persist = async () => {
+      await Promise.all([
+        replaceAllRecords(COOKIE_STORES.config, [{ ...config, id: 'app-config' }]),
+        replaceAllRecords(COOKIE_STORES.articles, insumos),
+        replaceAllRecords(COOKIE_STORES.recipes, recetas),
+        replaceAllRecords(COOKIE_STORES.productionBatches, lotes),
+        replaceAllRecords(COOKIE_STORES.sales, ventas),
+        replaceAllRecords(COOKIE_STORES.customers, clientes),
+      ]);
+    };
+
+    void persist().catch((error: unknown) => {
+      setStorageError(
+        error instanceof Error ? `No se pudieron guardar los datos en IndexedDB: ${error.message}` : 'No se pudieron guardar los datos en IndexedDB.'
+      );
+    });
+  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes]);
 
   // Guardar en localStorage
   useEffect(() => {
@@ -812,6 +893,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return false;
     }
   };
+
+  if (storageError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] p-6 text-[#2C1810]">
+        <div className="max-w-xl rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold">No se pudo abrir Cookie de forma segura</h1>
+          <p className="mt-3 whitespace-pre-wrap text-sm text-gray-700">{storageError}</p>
+          <p className="mt-3 text-sm text-gray-600">
+            Los datos anteriores de localStorage no se han eliminado. Corrige el problema y vuelve a cargar la aplicación.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-lg bg-[#3E2010] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Volver a intentar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!storageReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] text-[#5C3D2E]">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-[#E8DFD3] border-t-[#3E2010]" />
+          <p className="mt-4 text-sm font-medium">Preparando almacenamiento seguro…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <AppContext.Provider
