@@ -17,19 +17,24 @@
 ## Estado técnico verificado
 
 - La infraestructura inicial de IndexedDB existe en `src/db`.
-- La aplicación principal todavía lee y escribe en `localStorage`; IndexedDB no está conectada al contexto de React.
+- `AppContext` inicializa IndexedDB al abrir la aplicación, ejecuta la migración heredada y carga desde IndexedDB las colecciones principales.
+- El estado actual se persiste en IndexedDB mediante una transacción que reemplaza las seis colecciones principales y serializa las escrituras.
+- `localStorage` se conserva como respaldo compatible; las escrituras de respaldo esperan a que la validación y la carga inicial terminen.
+- La interfaz espera a que el almacenamiento esté listo. Si la migración detecta datos inválidos o IndexedDB falla, muestra un error y no permite operar sobre un estado parcial.
+- Las colecciones vacías se respetan al recargar; no se reponen datos de demostración por confundir una colección vacía con una inexistente.
 - Se creó una rama de endurecimiento para corregir el ciclo de vida de las transacciones y validar la migración antes de importar.
 - La migración revisada no marca el proceso como completado si encuentra JSON inválido, colecciones mal formadas o registros sin ID.
-- La migración no elimina ni modifica las claves antiguas de `localStorage`.
+- La migración no elimina las claves antiguas de `localStorage`; después de una carga correcta, el respaldo se actualiza con el estado vigente.
+- CI ejecuta instalación de dependencias, TypeScript y build de producción; las ejecuciones más recientes de push y pull request terminaron correctamente.
 - El flujo de sincronización con Google Drive todavía no está implementado.
 - El modelo actual de ventas y lotes sigue siendo el modelo legado; aún no se ha migrado a pagos históricos ni a un registro por unidad terminada.
 
 ## Etapas pendientes
 
-1. Ejecutar validación TypeScript y build en CI.
-2. Definir el mapeo de los tipos legados a las entidades nuevas y probar migración con datos de prueba.
-3. Conectar IndexedDB a React con una fase de lectura/escritura controlada y respaldo previo.
-4. Adaptar las operaciones de compras, inventario negativo y producción individual.
+1. Añadir pruebas automatizadas de migración, reapertura, colecciones vacías, escrituras y recuperación de errores en navegador.
+2. Separar los servicios de negocio de React y hacer transaccionales las operaciones que modifican varias entidades.
+3. Definir el mapeo de los tipos legados al nuevo modelo de artículos, compras, producción por unidad, ventas y pagos.
+4. Adaptar las operaciones de compras, costos vigentes, inventario negativo y producción individual.
 5. Implementar pagos por unidades, tasas históricas y reportes USD/Bs.
 6. Incorporar Google Drive con sincronización incremental, control de versiones, resolución de conflictos y restauración.
 7. Probar el flujo completo en los tres dispositivos antes de considerar Drive como copia central oficial.
@@ -44,4 +49,4 @@
 
 ## Seguridad operativa
 
-No activar IndexedDB como fuente principal ni sincronizar con Drive hasta que la migración, restauración y pruebas de integridad hayan pasado. El respaldo central debe conservar versiones anteriores y nunca reemplazarse ciegamente.
+IndexedDB ya está conectada al contexto de React como almacenamiento local operativo en esta fase de transición. Aún no se debe considerar lista la migración para uso con datos reales hasta completar pruebas de navegador, restauración y transacciones de negocio. Google Drive sigue desactivado; el respaldo central debe conservar versiones anteriores y nunca reemplazarse ciegamente.
