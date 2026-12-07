@@ -217,6 +217,7 @@ type ApplicationSnapshot = {
   sales: IdentifiedRecord[];
   customers: IdentifiedRecord[];
   purchases: IdentifiedRecord[];
+  suppliers: IdentifiedRecord[];
 };
 
 let snapshotWriteQueue: Promise<void> = Promise.resolve();
@@ -236,6 +237,7 @@ export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promi
       COOKIE_STORES.sales,
       COOKIE_STORES.customers,
       COOKIE_STORES.purchases,
+      COOKIE_STORES.suppliers,
     ],
     (stores) => {
       const collections: Array<[CookieStoreName, IdentifiedRecord[]]> = [
@@ -246,6 +248,7 @@ export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promi
         [COOKIE_STORES.sales, snapshot.sales],
         [COOKIE_STORES.customers, snapshot.customers],
         [COOKIE_STORES.purchases, snapshot.purchases],
+        [COOKIE_STORES.suppliers, snapshot.suppliers],
       ];
 
       for (const [name, records] of collections) {
