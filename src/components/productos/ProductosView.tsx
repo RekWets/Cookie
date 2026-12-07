@@ -26,7 +26,7 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
   };
 
   const handleRelease = (id: string, productName: string) => {
-    if (!window.confirm(`¿Liberar «${productName}» del encargo y devolverlo al inventario disponible?`)) return;
+    if (!window.confirm(`¿Habilitar «${productName}» para registrar la venta al cliente del encargo?`)) return;
     executeWithAdminAuth(() => {
       const result = releaseProductionRecord(id);
       if (!result.success) window.alert(result.error || 'No se pudo liberar la unidad.');
@@ -103,7 +103,7 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                     <strong className="font-mono text-xs text-[#2C1810] dark:text-[#E8C39E]">{formatMoney(record.totalCostUsd, '$')}</strong>
                   </div>
                   <div className="flex flex-wrap justify-end gap-2">
-                    {record.status === 'reserved' && <button onClick={() => handleRelease(record.id, record.productName)} className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800"><RefreshCw className="h-3 w-3" />Liberar encargo</button>}
+                    {record.status === 'reserved' && <button onClick={() => handleRelease(record.id, record.productName)} className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800"><RefreshCw className="h-3 w-3" />Habilitar venta</button>}
                     {(record.status === 'available' || record.status === 'reserved') && <button onClick={() => handleWaste(record.id, record.productName)} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-600"><Trash2 className="h-3 w-3" />Registrar merma</button>}
                     {record.status === 'available' && <button onClick={() => { setSelectedLoteId(record.batchId); setActiveNavTab('ventas'); }} className="rounded-lg bg-[#3E2010] px-2.5 py-1.5 text-[10px] font-semibold text-white">Ir a ventas</button>}
                   </div>
