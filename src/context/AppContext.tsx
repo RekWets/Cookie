@@ -967,7 +967,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!record) return { success: false, error: 'La unidad producida ya no existe.' };
     if (record.status !== 'reserved') return { success: false, error: 'Solo puedes liberar unidades reservadas para encargos.' };
     setProductionRecords((previous) => previous.map((item) => item.id === id
-      ? { ...item, purpose: 'stock', status: 'available', customerId: null, customerNameSnapshot: null, deliveryDate: null, updatedAt: new Date().toISOString() }
+      ? { ...item, status: 'available', updatedAt: new Date().toISOString() }
       : item
     ));
     setLotes((previous) => previous.map((lote) => lote.id === record.batchId ? {
@@ -1031,6 +1031,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (selectedRecords.length !== newVentaData.cantidadComprada || (requestedIds && (requestedIds.length !== newVentaData.cantidadComprada || new Set(requestedIds).size !== requestedIds.length))) {
         return { success: false, error: 'No hay suficientes unidades individuales disponibles para completar esta venta.' };
       }
+      const assignedToAnotherCustomer = selectedRecords.find((record) => record.purpose === 'customer_order' && (
+        record.customerId ? record.customerId !== newVentaData.clienteId :
+          (record.customerNameSnapshot || '').trim().toLocaleLowerCase() !== newVentaData.clienteNombre.trim().toLocaleLowerCase()
+      ));
+      if (assignedToAnotherCustomer) return { success: false, error: `La unidad ${assignedToAnotherCustomer.id.slice(-8)} está asignada al encargo de ${assignedToAnotherCustomer.customerNameSnapshot}.` };
       selectedUnitIds = selectedRecords.map((record) => record.id);
       const paidIds = newVentaData.paidProductUnitIds ?? [];
       if (paidIds.length !== newVentaData.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !selectedUnitIds.includes(id))) {
