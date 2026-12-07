@@ -466,18 +466,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const restockInsumo = (id: string, additionalAmount: number, additionalCost: number) => {
+    if (!Number.isFinite(additionalAmount) || additionalAmount <= 0) return;
+    if (!Number.isFinite(additionalCost) || additionalCost < 0) return;
+
     setInsumos((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
+
+        // La cantidad se acumula, pero el costo vigente pasa a ser el de
+        // esta última compra. No se promedia con existencias anteriores.
         const newCantidad = item.cantidad + additionalAmount;
-        const newPrecio = item.precio + additionalCost;
         const newRestante = item.restante + additionalAmount;
         const newStatus = calculateInsumoStatus(newRestante, newCantidad);
-        const newCostoBase = newCantidad > 0 ? newPrecio / newCantidad : item.costoPorUnidadBase;
+        const newCostoBase = additionalCost / additionalAmount;
+
         return {
           ...item,
           cantidad: newCantidad,
-          precio: newPrecio,
+          precio: additionalCost,
           restante: newRestante,
           status: newStatus,
           costoPorUnidadBase: newCostoBase,
