@@ -1026,7 +1026,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const selectedRecords = requestedIds
         ? requestedIds.map((id) => availableUnitRecords.find((record) => record.id === id)).filter((record): record is ProductionRecord => Boolean(record))
         : availableUnitRecords.slice(0, newVentaData.cantidadComprada);
-      if (selectedRecords.length !== newVentaData.cantidadComprada || (requestedIds && requestedIds.length !== newVentaData.cantidadComprada)) {
+      if (selectedRecords.length !== newVentaData.cantidadComprada || (requestedIds && (requestedIds.length !== newVentaData.cantidadComprada || new Set(requestedIds).size !== requestedIds.length))) {
         return { success: false, error: 'No hay suficientes unidades individuales disponibles para completar esta venta.' };
       }
       selectedUnitIds = selectedRecords.map((record) => record.id);
