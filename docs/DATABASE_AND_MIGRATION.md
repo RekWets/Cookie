@@ -2,37 +2,58 @@
 
 ## Decisiones confirmadas
 
-- La aplicación es personal y se utilizará desde tres dispositivos, normalmente uno a la vez.
-- IndexedDB será el almacenamiento local estructurado.
-- Google Drive será el punto central de sincronización cuando se implemente esa etapa.
-- No se debe sobrescribir una copia central con una base local antigua sin comparar cambios.
-- Los cambios se identificarán por dispositivo y operación para evitar aplicar dos veces una misma modificación.
-- Las compras se registran en USD o Bs y se muestran en ambas monedas usando la tasa vigente.
-- Una compra suma cantidad al inventario; el artículo conserva como precio vigente el de la compra más reciente. No se usa FIFO ni promedio ponderado.
-- Cada producción de una torta terminada se registra individualmente.
-- La producción puede continuar aunque el saldo teórico de un ingrediente sea negativo.
-- Los lotes guardan una instantánea de cantidades y costos de ingredientes para conservar el costo histórico.
-- Las ventas se fijan en USD. Los pagos pueden recibirse en USD o Bs y conservan la tasa aplicada.
-- Los pagos de deudas se registran por unidades completas de productos, no por fracciones monetarias arbitrarias.
+- Aplicación personal utilizada desde tres dispositivos, normalmente uno a la vez.
+- IndexedDB será el almacenamiento local estructurado; Google Drive será el punto central de sincronización cuando esa etapa esté implementada.
+- No sobrescribir la copia central con una base local antigua sin comparar cambios.
+- Identificar los cambios por dispositivo y operación para evitar aplicarlos dos veces.
+- Compras en USD o Bs, mostradas en ambas monedas con la tasa vigente al registrar la operación.
+- Cada compra suma cantidad; el artículo conserva el precio unitario de la compra más reciente. No FIFO ni promedio ponderado.
+- La acción de reabastecimiento del inventario suma la nueva cantidad, pero reemplaza el costo unitario vigente por el de la última compra; no mezcla el costo anterior.
+- Cada unidad de producto terminado se registrará individualmente.
+- La producción puede continuar aunque el saldo teórico de un ingrediente quede negativo.
+- Los lotes conservarán instantáneas de cantidades y costos para preservar el costo histórico.
+- Ventas fijadas en USD. Pagos en USD o Bs con la tasa aplicada al momento del pago.
+- Los pagos de deudas se registran por unidades completas, no por fracciones monetarias arbitrarias.
 
-## Etapas técnicas
+## Estado técnico verificado
 
-1. Crear IndexedDB y su esquema versionado.
-2. Implementar una migración no destructiva desde las claves actuales de localStorage y desde el JSON de DulceGestión.
-3. Validar recuentos, relaciones y totales antes de activar IndexedDB como almacenamiento principal.
-4. Adaptar el contexto y los servicios para que las operaciones de negocio sean transaccionales.
-5. Incorporar compras, gastos, planificación, producción individual y pagos por unidades.
-6. Implementar sincronización incremental con Google Drive, con registro de operaciones, dispositivo de origen, última sincronización y detección de conflictos.
-7. Probar restauración y recuperación antes de considerar Google Drive como copia central oficial.
+- La infraestructura inicial de IndexedDB existe en `src/db`.
+- `AppContext` inicializa IndexedDB al abrir la aplicación, ejecuta la migración heredada y carga desde IndexedDB las colecciones principales.
+- El estado actual se persiste en IndexedDB mediante una transacción que reemplaza las colecciones principales y serializa las escrituras.
+- El historial de compras está conectado al estado de la aplicación y al almacén IndexedDB `purchases`; se hidrata al iniciar y forma parte de la misma transacción de persistencia.
+- El alta inicial de un insumo y cada reabastecimiento generan un registro histórico con fecha, cantidad, unidad, moneda original, tasa aplicada y equivalentes USD/Bs.
+- El inventario muestra los últimos 20 movimientos de compra con los importes históricos y la tasa de cada operación; eliminar el insumo no borra su registro histórico.
+- Los respaldos JSON incluyen el historial de compras y aceptan archivos anteriores sin ese campo.
+- La copia de compatibilidad de compras en `localStorage` también participa en la migración segura si se reconstruye la base IndexedDB.
+- El vínculo a proveedores aún no está implementado: por ahora `supplierId` se guarda como `null` y no se ofrece gestión de proveedores en la interfaz.
+- `localStorage` se conserva como respaldo compatible; las escrituras de respaldo esperan a que la validación y la carga inicial terminen.
+- La interfaz espera a que el almacenamiento esté listo. Si la migración detecta datos inválidos o IndexedDB falla, muestra un error y no permite operar sobre un estado parcial.
+- Las colecciones vacías se respetan al recargar; no se reponen datos de demostración por confundir una colección vacía con una inexistente.
+- Se creó una rama de endurecimiento para corregir el ciclo de vida de las transacciones y validar la migración antes de importar.
+- La migración revisada no marca el proceso como completado si encuentra JSON inválido, colecciones mal formadas o registros sin ID.
+- La migración no elimina las claves antiguas de `localStorage`; después de una carga correcta, el respaldo se actualiza con el estado vigente.
+- CI ejecuta instalación de dependencias, TypeScript y build de producción; las ejecuciones más recientes de push y pull request terminaron correctamente.
+- El flujo de sincronización con Google Drive todavía no está implementado.
+- El modelo actual de ventas y lotes sigue siendo el modelo legado; aún no se ha migrado a pagos históricos ni a un registro por unidad terminada.
+
+## Etapas pendientes
+
+1. Añadir pruebas automatizadas de migración, reapertura, colecciones vacías, escrituras y recuperación de errores en navegador.
+2. Separar los servicios de negocio de React y hacer transaccionales las operaciones que modifican varias entidades.
+3. Definir el mapeo de los tipos legados al nuevo modelo de artículos, compras, producción por unidad, ventas y pagos.
+4. Completar proveedores y captura de datos de compra (fecha editable, proveedor y compras con varias líneas); validar las compras iniciales importadas, costos vigentes, inventario negativo y producción individual.
+5. Implementar pagos por unidades, tasas históricas y reportes USD/Bs.
+6. Incorporar Google Drive con sincronización incremental, control de versiones, resolución de conflictos y restauración.
+7. Probar el flujo completo en los tres dispositivos antes de considerar Drive como copia central oficial.
 
 ## Protección de datos
 
-- No borrar ni modificar las claves antiguas de localStorage durante la primera migración.
-- No importar automáticamente datos de demostración como si fueran datos reales.
-- No ejecutar ni reutilizar el SQL antiguo con instrucciones destructivas.
-- Mantener la exportación JSON hasta que la migración y restauración estén verificadas.
-- No guardar contraseñas ni PIN en texto plano como mecanismo de autenticación definitivo.
+- No borrar ni modificar las claves antiguas de `localStorage` durante la primera migración.
+- No importar datos de demostración como si fueran datos reales.
+- No ejecutar el SQL antiguo con instrucciones destructivas.
+- Mantener exportación JSON hasta verificar migración y restauración.
+- No considerar el PIN actual un mecanismo de autenticación seguro: el esquema legado lo conserva en configuración y requiere rediseño antes de una publicación multiusuario.
 
-## Estado
+## Seguridad operativa
 
-La infraestructura inicial de IndexedDB está creada, pero todavía no está conectada al contexto de React. La aplicación continúa usando el almacenamiento anterior hasta completar y probar la migración.
+IndexedDB ya está conectada al contexto de React como almacenamiento local operativo en esta fase de transición. Aún no se debe considerar lista la migración para uso con datos reales hasta completar pruebas de navegador, restauración y transacciones de negocio. Google Drive sigue desactivado; el respaldo central debe conservar versiones anteriores y nunca reemplazarse ciegamente.

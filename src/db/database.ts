@@ -9,9 +9,9 @@ import {
 } from './schema';
 
 type StoreRecord = IdentifiedRecord | SyncMetadata | SyncOperation;
+type StoreMap = Partial<Record<CookieStoreName, IDBObjectStore>>;
 
 const STORE_NAMES = Object.values(COOKIE_STORES) as CookieStoreName[];
-
 let databasePromise: Promise<IDBDatabase> | null = null;
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -40,33 +40,28 @@ export function openCookieDatabase(): Promise<IDBDatabase> {
 
       request.onupgradeneeded = () => {
         const db = request.result;
-
         for (const storeName of STORE_NAMES) {
-          if (!db.objectStoreNames.contains(storeName)) {
-            const keyPath = storeName === COOKIE_STORES.syncMetadata ? 'key' : 'id';
-            const store = db.createObjectStore(storeName, { keyPath });
+          if (db.objectStoreNames.contains(storeName)) continue;
+          const keyPath = storeName === COOKIE_STORES.syncMetadata ? 'key' : 'id';
+          const store = db.createObjectStore(storeName, { keyPath });
 
-            if (storeName === COOKIE_STORES.syncOperations) {
-              store.createIndex('by-status', 'syncStatus', { unique: false });
-              store.createIndex('by-created-at', 'occurredAt', { unique: false });
-              store.createIndex('by-device', 'deviceId', { unique: false });
-            }
-
-            if (storeName === COOKIE_STORES.productionBatches) {
-              store.createIndex('by-recipe', 'recipeId', { unique: false });
-              store.createIndex('by-customer', 'customerId', { unique: false });
-              store.createIndex('by-status', 'status', { unique: false });
-            }
-
-            if (storeName === COOKIE_STORES.sales) {
-              store.createIndex('by-customer', 'customerId', { unique: false });
-              store.createIndex('by-date', 'soldAt', { unique: false });
-            }
-
-            if (storeName === COOKIE_STORES.purchases) {
-              store.createIndex('by-date', 'purchasedAt', { unique: false });
-              store.createIndex('by-supplier', 'supplierId', { unique: false });
-            }
+          if (storeName === COOKIE_STORES.syncOperations) {
+            store.createIndex('by-status', 'syncStatus', { unique: false });
+            store.createIndex('by-created-at', 'occurredAt', { unique: false });
+            store.createIndex('by-device', 'deviceId', { unique: false });
+          }
+          if (storeName === COOKIE_STORES.productionBatches) {
+            store.createIndex('by-recipe', 'recipeId', { unique: false });
+            store.createIndex('by-customer', 'customerId', { unique: false });
+            store.createIndex('by-status', 'status', { unique: false });
+          }
+          if (storeName === COOKIE_STORES.sales) {
+            store.createIndex('by-customer', 'customerId', { unique: false });
+            store.createIndex('by-date', 'soldAt', { unique: false });
+          }
+          if (storeName === COOKIE_STORES.purchases) {
+            store.createIndex('by-date', 'purchasedAt', { unique: false });
+            store.createIndex('by-supplier', 'supplierId', { unique: false });
           }
         }
       };
@@ -79,18 +74,16 @@ export function openCookieDatabase(): Promise<IDBDatabase> {
         };
         resolve(db);
       };
-
       request.onerror = () => {
         databasePromise = null;
         reject(request.error ?? new Error('No se pudo abrir la base de datos de Cookie.'));
       };
-
       request.onblocked = () => {
+        databasePromise = null;
         reject(new Error('La actualización de Cookie está bloqueada por otra pestaña abierta.'));
       };
     });
   }
-
   return databasePromise;
 }
 
@@ -99,72 +92,70 @@ export async function getRecord<T extends StoreRecord>(
   id: string
 ): Promise<T | undefined> {
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeName, 'readonly');
-  const result = await requestResult(transaction.objectStore(storeName).get(id)) as T | undefined;
-  await transactionDone(transaction);
+  const tx = db.transaction(storeName, 'readonly');
+  const done = transactionDone(tx);
+  const result = await requestResult(tx.objectStore(storeName).get(id)) as T | undefined;
+  await done;
   return result;
 }
 
-export async function getAllRecords<T extends StoreRecord>(
-  storeName: CookieStoreName
-): Promise<T[]> {
+export async function getAllRecords<T extends StoreRecord>(storeName: CookieStoreName): Promise<T[]> {
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeName, 'readonly');
-  const result = await requestResult(transaction.objectStore(storeName).getAll()) as T[];
-  await transactionDone(transaction);
+  const tx = db.transaction(storeName, 'readonly');
+  const done = transactionDone(tx);
+  const result = await requestResult(tx.objectStore(storeName).getAll()) as T[];
+  await done;
   return result;
 }
 
-export async function putRecord<T extends StoreRecord>(
-  storeName: CookieStoreName,
-  record: T
-): Promise<void> {
+export async function putRecord<T extends StoreRecord>(storeName: CookieStoreName, record: T): Promise<void> {
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeName, 'readwrite');
-  transaction.objectStore(storeName).put(record);
-  await transactionDone(transaction);
+  const tx = db.transaction(storeName, 'readwrite');
+  const done = transactionDone(tx);
+  tx.objectStore(storeName).put(record);
+  await done;
 }
 
-export async function putRecords<T extends StoreRecord>(
-  storeName: CookieStoreName,
-  records: T[]
-): Promise<void> {
+export async function putRecords<T extends StoreRecord>(storeName: CookieStoreName, records: T[]): Promise<void> {
   if (records.length === 0) return;
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeName, 'readwrite');
-  const objectStore = transaction.objectStore(storeName);
-  for (const record of records) objectStore.put(record);
-  await transactionDone(transaction);
+  const tx = db.transaction(storeName, 'readwrite');
+  const done = transactionDone(tx);
+  const store = tx.objectStore(storeName);
+  for (const record of records) store.put(record);
+  await done;
 }
 
-export async function deleteRecord(
-  storeName: CookieStoreName,
-  id: string
-): Promise<void> {
+export async function deleteRecord(storeName: CookieStoreName, id: string): Promise<void> {
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeName, 'readwrite');
-  transaction.objectStore(storeName).delete(id);
-  await transactionDone(transaction);
+  const tx = db.transaction(storeName, 'readwrite');
+  const done = transactionDone(tx);
+  tx.objectStore(storeName).delete(id);
+  await done;
 }
 
+/**
+ * La función recibida debe ser síncrona: IndexedDB puede cerrar una transacción
+ * cuando el hilo queda libre entre awaits. Encola todas las peticiones antes de
+ * devolver el control y espera el evento de finalización por separado.
+ */
 export async function runCookieTransaction<T>(
   storeNames: CookieStoreName[],
-  operation: (stores: Record<CookieStoreName, IDBObjectStore>) => Promise<T> | T
+  operation: (stores: StoreMap) => T
 ): Promise<T> {
+  if (storeNames.length === 0) throw new Error('La transacción necesita al menos un almacén.');
   const db = await openCookieDatabase();
-  const transaction = db.transaction(storeNames, 'readwrite');
-  const stores = {} as Record<CookieStoreName, IDBObjectStore>;
-
-  for (const storeName of storeNames) {
-    stores[storeName] = transaction.objectStore(storeName);
-  }
+  const tx = db.transaction(storeNames, 'readwrite');
+  const done = transactionDone(tx);
+  const stores: StoreMap = {};
+  for (const name of storeNames) stores[name] = tx.objectStore(name);
 
   try {
-    const result = await operation(stores);
-    await transactionDone(transaction);
+    const result = operation(stores);
+    await done;
     return result;
   } catch (error) {
-    transaction.abort();
+    try { tx.abort(); } catch { /* La transacción ya pudo haber terminado. */ }
     throw error;
   }
 }
@@ -172,7 +163,6 @@ export async function runCookieTransaction<T>(
 export async function getOrCreateDeviceId(): Promise<string> {
   const existing = await getRecord<SyncMetadata>(COOKIE_STORES.syncMetadata, 'deviceId');
   if (existing?.value) return existing.value;
-
   const deviceId = crypto.randomUUID();
   await putRecord(COOKIE_STORES.syncMetadata, {
     key: 'deviceId',
@@ -184,9 +174,89 @@ export async function getOrCreateDeviceId(): Promise<string> {
 
 export async function getPendingSyncOperations(): Promise<SyncOperation[]> {
   const db = await openCookieDatabase();
-  const transaction = db.transaction(COOKIE_STORES.syncOperations, 'readonly');
-  const index = transaction.objectStore(COOKIE_STORES.syncOperations).index('by-status');
+  const tx = db.transaction(COOKIE_STORES.syncOperations, 'readonly');
+  const done = transactionDone(tx);
+  const index = tx.objectStore(COOKIE_STORES.syncOperations).index('by-status');
   const result = await requestResult(index.getAll('pending')) as SyncOperation[];
-  await transactionDone(transaction);
+  await done;
   return result;
+}
+
+
+/**
+ * Reemplaza el contenido de un almacén en una sola transacción.
+ * Se utiliza para mantener un espejo local íntegro del estado legado mientras
+ * migramos gradualmente las operaciones a servicios transaccionales.
+ */
+export async function replaceAllRecords<T extends IdentifiedRecord>(
+  storeName: CookieStoreName,
+  records: T[]
+): Promise<void> {
+  const db = await openCookieDatabase();
+  const tx = db.transaction(storeName, 'readwrite');
+  const done = transactionDone(tx);
+  const store = tx.objectStore(storeName);
+
+  try {
+    store.clear();
+    for (const record of records) store.put(record);
+  } catch (error) {
+    try { tx.abort(); } catch { /* La transacción ya pudo haber terminado. */ }
+    throw error;
+  }
+
+  await done;
+}
+
+
+type ApplicationSnapshot = {
+  config: IdentifiedRecord;
+  articles: IdentifiedRecord[];
+  recipes: IdentifiedRecord[];
+  productionBatches: IdentifiedRecord[];
+  sales: IdentifiedRecord[];
+  customers: IdentifiedRecord[];
+  purchases: IdentifiedRecord[];
+};
+
+let snapshotWriteQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Guarda la configuración y las colecciones operativas, incluido el historial de compras, en una única transacción IndexedDB.
+ * Las escrituras se serializan para que una actualización anterior no termine
+ * sobrescribiendo una más reciente.
+ */
+export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promise<void> {
+  const write = () => runCookieTransaction(
+    [
+      COOKIE_STORES.config,
+      COOKIE_STORES.articles,
+      COOKIE_STORES.recipes,
+      COOKIE_STORES.productionBatches,
+      COOKIE_STORES.sales,
+      COOKIE_STORES.customers,
+      COOKIE_STORES.purchases,
+    ],
+    (stores) => {
+      const collections: Array<[CookieStoreName, IdentifiedRecord[]]> = [
+        [COOKIE_STORES.config, [snapshot.config]],
+        [COOKIE_STORES.articles, snapshot.articles],
+        [COOKIE_STORES.recipes, snapshot.recipes],
+        [COOKIE_STORES.productionBatches, snapshot.productionBatches],
+        [COOKIE_STORES.sales, snapshot.sales],
+        [COOKIE_STORES.customers, snapshot.customers],
+        [COOKIE_STORES.purchases, snapshot.purchases],
+      ];
+
+      for (const [name, records] of collections) {
+        const store = stores[name];
+        if (!store) throw new Error(`No se pudo abrir el almacén ${name}.`);
+        store.clear();
+        for (const record of records) store.put(record);
+      }
+    }
+  );
+
+  snapshotWriteQueue = snapshotWriteQueue.catch(() => undefined).then(write);
+  return snapshotWriteQueue;
 }
