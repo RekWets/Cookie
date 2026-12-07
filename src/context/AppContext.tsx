@@ -86,7 +86,7 @@ interface AppContextType {
   deleteLote: (id: string) => void;
 
   // Operaciones Ventas
-  addVenta: (venta: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => void;
+  addVenta: (venta: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => { success: boolean; error?: string };
   updateVentaStatus: (ventaId: string, newStatus: VentaStatus, pagadasCount?: number) => void;
   editVentaPayment: (
     ventaId: string,
@@ -1015,7 +1015,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Operaciones Ventas
-  const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => {
+  const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>): { success: boolean; error?: string } => {
+    const batchHasUnitRecords = productionRecords.some((record) => record.batchId === newVentaData.loteId);
+    const availableUnitRecords = productionRecords
+      .filter((record) => record.batchId === newVentaData.loteId && record.status === 'available')
+      .sort((a, b) => new Date(a.createdAt || '').getTime() - new Date(b.createdAt || '').getTime());
+    let selectedUnitIds: string[] = [];
+    if (batchHasUnitRecords) {
+      const requestedIds = newVentaData.productUnitIds;
+      const selectedRecords = requestedIds
+        ? requestedIds.map((id) => availableUnitRecords.find((record) => record.id === id)).filter((record): record is ProductionRecord => Boolean(record))
+        : availableUnitRecords.slice(0, newVentaData.cantidadComprada);
+      if (selectedRecords.length !== newVentaData.cantidadComprada || (requestedIds && requestedIds.length !== newVentaData.cantidadComprada)) {
+        return { success: false, error: 'No hay suficientes unidades individuales disponibles para completar esta venta.' };
+      }
+      selectedUnitIds = selectedRecords.map((record) => record.id);
+    }
     const now = new Date();
     const fechaTexto = `${now.toLocaleDateString('es-VE')} - ${now.toLocaleTimeString('es-VE', {
       hour: '2-digit',
@@ -1024,12 +1039,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const newVenta: Venta = {
       ...newVentaData,
-      id: `ven-${Date.now()}`,
+      productUnitIds: selectedUnitIds,
+      id: `ven-${crypto.randomUUID()}`,
       fecha: now.toISOString(),
       fechaTexto,
     };
 
     setVentas((prev) => [newVenta, ...prev]);
+    if (selectedUnitIds.length > 0) {
+      setProductionRecords((previous) => previous.map((record) => selectedUnitIds.includes(record.id)
+        ? { ...record, status: 'sold', updatedAt: now.toISOString() }
+        : record
+      ));
+    }
 
     // Actualizar unidades vendidas y restantes del lote
     setLotes((prevLotes) =>
@@ -1060,6 +1082,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       })
     );
+    return { success: true };
   };
 
   const updateVentaStatus = (ventaId: string, newStatus: VentaStatus, pagadasCount?: number) => {
