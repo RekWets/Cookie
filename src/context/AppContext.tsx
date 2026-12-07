@@ -20,7 +20,7 @@ import {
 } from '../data/initialData';
 import { convertUnit } from '../utils/units';
 import { COOKIE_STORES } from '../db/schema';
-import { getAllRecords, replaceAllRecords } from '../db/database';
+import { getAllRecords, persistApplicationSnapshot } from '../db/database';
 import { migrateLegacyLocalStorage } from '../db/migrateLegacyLocalStorage';
 
 interface AppContextType {
@@ -249,14 +249,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady || storageError) return;
 
     const persist = async () => {
-      await Promise.all([
-        replaceAllRecords(COOKIE_STORES.config, [{ ...config, id: 'app-config' }]),
-        replaceAllRecords(COOKIE_STORES.articles, insumos),
-        replaceAllRecords(COOKIE_STORES.recipes, recetas),
-        replaceAllRecords(COOKIE_STORES.productionBatches, lotes),
-        replaceAllRecords(COOKIE_STORES.sales, ventas),
-        replaceAllRecords(COOKIE_STORES.customers, clientes),
-      ]);
+      await persistApplicationSnapshot({
+        config: { ...config, id: 'app-config' },
+        articles: insumos,
+        recipes: recetas,
+        productionBatches: lotes,
+        sales: ventas,
+        customers: clientes,
+      });
     };
 
     void persist().catch((error: unknown) => {
