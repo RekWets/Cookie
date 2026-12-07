@@ -44,6 +44,8 @@ export interface Receta {
   descripcion?: string;
   porcionesBase: number;
   precioSugeridoVenta: number;
+  /** Precio unitario de venta congelado en USD; el campo anterior se conserva para compatibilidad. */
+  precioSugeridoVentaUsd?: number;
   ingredientes: IngredienteReceta[];
   escalas?: EscalaReceta[];
   createdAt: string;
