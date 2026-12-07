@@ -35,7 +35,7 @@ interface AppContextType {
   purchases: PurchaseRecord[];
   suppliers: SupplierRecord[];
   addSupplier: (supplier: Omit<SupplierRecord, 'id' | 'createdAt'>) => SupplierRecord;
-  addPurchase: (input: { supplierId: string | null; currency: 'USD' | 'VES'; purchasedAt?: string; lines: Array<{ articleId: string; quantity: number; totalCost: number }> }) => { success: boolean; error?: string };
+  addPurchase: (input: { supplierId: string | null; supplierNameSnapshot?: string | null; currency: 'USD' | 'VES'; purchasedAt?: string; lines: Array<{ articleId: string; quantity: number; totalCost: number }> }) => { success: boolean; error?: string };
   inventoryMovements: InventoryMovement[];
   adjustPhysicalStock: (articleId: string, countedRemaining: number, reason: string) => { success: boolean; error?: string };
   isAdminUnlocked: boolean;
@@ -621,12 +621,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addPurchase = (input: {
     supplierId: string | null;
+    supplierNameSnapshot?: string | null;
     currency: 'USD' | 'VES';
     purchasedAt?: string;
     lines: Array<{ articleId: string; quantity: number; totalCost: number }>;
   }): { success: boolean; error?: string } => {
     if (!input.lines.length) return { success: false, error: 'Agrega al menos un insumo a la compra.' };
-    if (input.supplierId && !suppliers.some((supplier) => supplier.id === input.supplierId)) return { success: false, error: 'El proveedor seleccionado ya no existe.' };
+    if (input.supplierId && !suppliers.some((supplier) => supplier.id === input.supplierId) && !input.supplierNameSnapshot) return { success: false, error: 'El proveedor seleccionado ya no existe.' };
     const purchaseDate = input.purchasedAt ? new Date(input.purchasedAt) : new Date();
     if (Number.isNaN(purchaseDate.getTime())) return { success: false, error: 'La fecha de compra no es válida.' };
     const validated = input.lines.map((line) => {
@@ -650,7 +651,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const purchase: PurchaseRecord = {
       id: 'purchase-' + crypto.randomUUID(),
       supplierId: input.supplierId,
-      supplierNameSnapshot: input.supplierId ? suppliers.find((supplier) => supplier.id === input.supplierId)?.name ?? null : null,
+      supplierNameSnapshot: input.supplierId ? input.supplierNameSnapshot ?? suppliers.find((supplier) => supplier.id === input.supplierId)?.name ?? null : null,
       purchasedAt: purchaseDate.toISOString(),
       currency: input.currency,
       exchangeRate,
