@@ -1020,6 +1020,102 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true };
   };
 
+  const addExpense = (input: Omit<ExpenseRecord, 'id' | 'createdAt' | 'updatedAt' | 'batchNameSnapshot' | 'amountUsd' | 'amountBs' | 'exchangeRate'>): { success: boolean; error?: string } => {
+    const batch = lotes.find((item) => item.id === input.batchId);
+    if (!batch) return { success: false, error: 'Selecciona un lote de producción válido para asignar este gasto.' };
+    if (!input.description.trim()) return { success: false, error: 'Describe el gasto.' };
+    if (!Number.isFinite(input.amountOriginal) || input.amountOriginal <= 0) return { success: false, error: 'El importe debe ser mayor que cero.' };
+    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 0;
+    if (exchangeRate <= 0) return { success: false, error: 'Configura una tasa de cambio válida antes de registrar el gasto.' };
+    const occurredDate = new Date(input.occurredAt);
+    if (Number.isNaN(occurredDate.getTime())) return { success: false, error: 'La fecha del gasto no es válida.' };
+    const amountUsd = input.currency === 'USD' ? input.amountOriginal : input.amountOriginal / exchangeRate;
+    const amountBs = input.currency === 'VES' ? input.amountOriginal : input.amountOriginal * exchangeRate;
+    const record: ExpenseRecord = {
+      ...input,
+      id: `expense-${crypto.randomUUID()}`,
+      batchNameSnapshot: batch.nombre,
+      exchangeRate,
+      amountUsd,
+      amountBs,
+      occurredAt: occurredDate.toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const deleteExpense = (id: string): { success: boolean; error?: string } => {
+    if (!expenses.some((item) => item.id === id)) return { success: false, error: 'El gasto ya no existe.' };
+    setExpenses((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
+  };
+
+  const addEquipment = (input: Omit<EquipmentRecord, 'id' | 'createdAt' | 'updatedAt'>): { success: boolean; error?: string } => {
+    if (!input.name.trim()) return { success: false, error: 'Indica el nombre del utensilio o equipo.' };
+    if (!Number.isInteger(input.quantity) || input.quantity <= 0) return { success: false, error: 'La cantidad debe ser un número entero mayor que cero.' };
+    const record: EquipmentRecord = {
+      ...input,
+      name: input.name.trim(),
+      id: `equipment-${crypto.randomUUID()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setEquipment((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const updateEquipment = (record: EquipmentRecord): { success: boolean; error?: string } => {
+    if (!equipment.some((item) => item.id === record.id)) return { success: false, error: 'El equipo ya no existe.' };
+    if (!record.name.trim() || !Number.isInteger(record.quantity) || record.quantity <= 0) return { success: false, error: 'Revisa el nombre y la cantidad del equipo.' };
+    setEquipment((previous) => previous.map((item) => item.id === record.id ? { ...record, name: record.name.trim(), updatedAt: new Date().toISOString() } : item));
+    return { success: true };
+  };
+
+  const deleteEquipment = (id: string): { success: boolean; error?: string } => {
+    if (!equipment.some((item) => item.id === id)) return { success: false, error: 'El equipo ya no existe.' };
+    setEquipment((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
+  };
+
+  const addProductionPlan = (input: { recipeId: string; plannedUnits: number; plannedFor: string; customerId?: string | null; customerName?: string | null; notes?: string }): { success: boolean; error?: string } => {
+    const recipe = recetas.find((item) => item.id === input.recipeId);
+    if (!recipe) return { success: false, error: 'Selecciona una receta válida para planificar.' };
+    if (!Number.isInteger(input.plannedUnits) || input.plannedUnits <= 0) return { success: false, error: 'La cantidad planificada debe ser un número entero mayor que cero.' };
+    const plannedDate = new Date(input.plannedFor);
+    if (Number.isNaN(plannedDate.getTime())) return { success: false, error: 'La fecha planificada no es válida.' };
+    const customer = input.customerId ? clientes.find((item) => item.id === input.customerId) : null;
+    if (input.customerId && !customer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
+    const record: ProductionPlan = {
+      id: `plan-${crypto.randomUUID()}`,
+      recipeId: recipe.id,
+      recipeNameSnapshot: recipe.nombre,
+      plannedUnits: input.plannedUnits,
+      plannedFor: plannedDate.toISOString(),
+      customerId: customer?.id ?? null,
+      customerNameSnapshot: (input.customerName || customer?.nombre || '').trim() || null,
+      notes: input.notes?.trim() || '',
+      status: 'planned',
+      createdAt: new Date().toISOString(),
+    };
+    // La planificación no descuenta inventario ni crea lotes o ventas.
+    setProductionPlans((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const cancelProductionPlan = (id: string): { success: boolean; error?: string } => {
+    const plan = productionPlans.find((item) => item.id === id);
+    if (!plan) return { success: false, error: 'La planificación ya no existe.' };
+    if (plan.status !== 'planned') return { success: false, error: 'Esta planificación ya fue cancelada.' };
+    setProductionPlans((previous) => previous.map((item) => item.id === id ? { ...item, status: 'cancelled', updatedAt: new Date().toISOString() } : item));
+    return { success: true };
+  };
+
+  const deleteProductionPlan = (id: string): { success: boolean; error?: string } => {
+    if (!productionPlans.some((item) => item.id === id)) return { success: false, error: 'La planificación ya no existe.' };
+    setProductionPlans((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
+  };
+
   // Operaciones Lotes
   const updateLote = (updated: LoteProducto) => {
     setLotes((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
