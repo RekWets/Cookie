@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Receta, IngredienteReceta, UnitType } from '../../types';
 import {
@@ -50,18 +50,53 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
   const [ingredientes, setIngredientes] = useState<IngredienteReceta[]>(
     recetaToEdit ? recetaToEdit.ingredientes : []
   );
-  const [selectedInsumoId, setSelectedInsumoId] = useState<string>(
-    insumos[0]?.id || ''
-  );
+  const [selectedInsumoId, setSelectedInsumoId] = useState<string>(insumos[0]?.id || '');
   const [ingredienteCantidad, setIngredienteCantidad] = useState<number>(1);
-  const [ingredienteUnidad, setIngredienteUnidad] = useState<UnitType>('kg');
+  const [ingredienteUnidad, setIngredienteUnidad] = useState<UnitType>(insumos[0]?.unidad || 'kg');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setNombre(recetaToEdit?.nombre || '');
+    setCategoria(recetaToEdit?.categoria || 'Cookie');
+    setTiempo(recetaToEdit?.tiempo || '30 min');
+    setImagen(recetaToEdit?.imagen || '/src/assets/images/galletas_chocolate_1792170725059.jpg');
+    setPorcionesBase(recetaToEdit?.porcionesBase || 24);
+    setPrecioSugeridoVenta(recetaToEdit?.precioSugeridoVenta ?? 15);
+    setDescripcion(recetaToEdit?.descripcion || '');
+    setIngredientes(recetaToEdit?.ingredientes || []);
+    setSelectedInsumoId(insumos[0]?.id || '');
+    setIngredienteCantidad(1);
+    setIngredienteUnidad(insumos[0]?.unidad || 'kg');
+  }, [isOpen, recetaToEdit]);
+
+  const selectedInsumo = insumos.find((item) => item.id === selectedInsumoId);
+  const ingredientUnitOptions: UnitType[] = selectedInsumo
+    ? isWeightUnit(selectedInsumo.unidad) ? ['kg', 'gr']
+      : isVolumeUnit(selectedInsumo.unidad) ? ['lt', 'ml']
+      : ['unidades']
+    : ['kg', 'gr', 'lt', 'ml', 'unidades'];
+  const unitsCompatible = (a: UnitType, b: UnitType) =>
+    a === b || (isWeightUnit(a) && isWeightUnit(b)) || (isVolumeUnit(a) && isVolumeUnit(b));
+  const ingredientCost = (ingredient: IngredienteReceta) => {
+    const article = insumos.find((item) => item.id === ingredient.insumoId);
+    if (!article || !unitsCompatible(ingredient.unidad, article.unidad)) return 0;
+    return convertUnit(ingredient.cantidad, ingredient.unidad, article.unidad) * article.costoPorUnidadBase;
+  };
+  const recipeIngredientCost = ingredientes.reduce((sum, ingredient) => sum + ingredientCost(ingredient), 0);
+  const recipeCostPerPortion = porcionesBase > 0 ? recipeIngredientCost / porcionesBase : 0;
+  const estimatedRevenue = porcionesBase * precioSugeridoVenta;
+  const estimatedGrossProfit = estimatedRevenue - recipeIngredientCost;
 
   if (!isOpen) return null;
 
   const handleAddIngrediente = () => {
     const insumo = insumos.find((i) => i.id === selectedInsumoId);
     if (!insumo) return;
-    if (ingredienteCantidad <= 0) return;
+    if (!Number.isFinite(ingredienteCantidad) || ingredienteCantidad <= 0) return;
+    if (!unitsCompatible(ingredienteUnidad, insumo.unidad)) {
+      alert('La unidad del ingrediente debe ser compatible con la unidad del insumo. No se convierten peso, volumen y unidades entre sí.');
+      return;
+    }
 
     setIngredientes((prev) => [
       ...prev,
@@ -91,6 +126,16 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
       alert('Por favor agrega al menos un ingrediente para la receta');
       return;
     }
+    if (!Number.isFinite(porcionesBase) || porcionesBase <= 0 || !Number.isFinite(precioSugeridoVenta) || precioSugeridoVenta < 0) {
+      alert('Revisa el rendimiento y el precio de venta de la receta.');
+      return;
+    }
+    const ingredientesActualizados = ingredientes.map((ingredient) => {
+      const article = insumos.find((item) => item.id === ingredient.insumoId);
+      if (!article) throw new Error(`El insumo «${ingredient.nombre}» ya no existe en el inventario.`);
+      if (!unitsCompatible(ingredient.unidad, article.unidad)) throw new Error(`La unidad de «${ingredient.nombre}» no es compatible con el insumo del inventario.`);
+      return { ...ingredient, nombre: article.nombre };
+    });
 
     executeWithAdminAuth(() => {
       if (recetaToEdit) {
@@ -103,7 +148,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           porcionesBase,
           precioSugeridoVenta,
           descripcion,
-          ingredientes,
+          ingredientes: ingredientesActualizados,
         });
       } else {
         addReceta({
@@ -114,7 +159,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           porcionesBase,
           precioSugeridoVenta,
           descripcion,
-          ingredientes,
+          ingredientes: ingredientesActualizados,
           escalas: [
             { id: 'esc-1', etiqueta: '1x Estándar', multiplicador: 1.0, porciones: porcionesBase },
             { id: 'esc-2', etiqueta: '2x Doble', multiplicador: 2.0, porciones: porcionesBase * 2 },
@@ -324,11 +369,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
                       onChange={(e) => setIngredienteUnidad(e.target.value as UnitType)}
                       className="flex-1 py-1.5 px-2 bg-white dark:bg-[#1E1714] border border-[#3E2010]/20 rounded-lg text-xs font-medium"
                     >
-                      <option value="kg">kg (kilos)</option>
-                      <option value="gr">gr (gramos)</option>
-                      <option value="lt">lt (litros)</option>
-                      <option value="ml">ml (mililitros)</option>
-                      <option value="unidades">unidades</option>
+                      {ingredientUnitOptions.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
                     </select>
                     <button
                       type="button"
@@ -363,10 +404,7 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
               ) : (
                 ingredientes.map((ing, idx) => {
                   const insumo = insumos.find((i) => i.id === ing.insumoId);
-                  const cantEnInsumo = insumo
-                    ? convertUnit(ing.cantidad, ing.unidad, insumo.unidad)
-                    : ing.cantidad;
-                  const costoEstimado = insumo ? cantEnInsumo * insumo.costoPorUnidadBase : 0;
+                  const costoEstimado = ingredientCost(ing);
                   const dual = formatDualUnit(ing.cantidad, ing.unidad);
 
                   return (
@@ -407,6 +445,14 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
                 })
               )}
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl border border-[#3E2010]/15 bg-[#F6EFE9] p-3 dark:bg-[#2A1F1B]">
+            <div><span className="block text-[10px] text-[#8C6D58]">Costo de insumos</span><strong className="font-mono text-sm">{recipeIngredientCost.toFixed(2)} {config.monedaPrincipal}</strong></div>
+            <div><span className="block text-[10px] text-[#8C6D58]">Costo por porción</span><strong className="font-mono text-sm">{recipeCostPerPortion.toFixed(2)} {config.monedaPrincipal}</strong></div>
+            <div><span className="block text-[10px] text-[#8C6D58]">Ingreso potencial</span><strong className="font-mono text-sm">{estimatedRevenue.toFixed(2)} {config.monedaPrincipal}</strong></div>
+            <div><span className="block text-[10px] text-[#8C6D58]">Margen bruto estimado</span><strong className={`font-mono text-sm ${estimatedGrossProfit >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{estimatedGrossProfit.toFixed(2)} {config.monedaPrincipal}</strong></div>
+            <p className="col-span-2 sm:col-span-4 text-[10px] text-[#8C6D58]">Estimación basada solo en insumos; no incluye empaques, servicios, mano de obra ni otros gastos.</p>
           </div>
 
           {/* Footer Submit */}
