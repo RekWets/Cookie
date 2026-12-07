@@ -1193,15 +1193,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       prevLotes.map((lote) => {
         if (lote.id !== ventaToDelete.loteId) return lote;
         const newVendidas = Math.max(0, lote.unidadesVendidas - ventaToDelete.cantidadComprada);
-        const newRestantes = lote.unidadesProducidas - newVendidas;
+        const newRestantes = Math.min(lote.unidadesProducidas - newVendidas - (lote.unidadesReservadas ?? 0), lote.unidadesRestantes + ventaToDelete.cantidadComprada);
+        const status = newRestantes > 0 ? 'En Venta' : (lote.unidadesReservadas ?? 0) > 0 ? 'Reservadas' : newVendidas > 0 ? 'Vendidas' : 'En proceso';
         return {
           ...lote,
           unidadesVendidas: newVendidas,
-          unidadesRestantes: newRestantes,
-          status: newRestantes > 0 ? 'En Venta' : 'Vendidas',
+          unidadesRestantes: Math.max(0, newRestantes),
+          status,
         };
       })
     );
+
+    // Restaurar las unidades individuales vinculadas a esta venta.
+    const soldUnitIds = ventaToDelete.productUnitIds ?? [];
+    if (soldUnitIds.length > 0) {
+      setProductionRecords((previous) => previous.map((record) => soldUnitIds.includes(record.id)
+        ? { ...record, status: 'available', updatedAt: new Date().toISOString() }
+        : record
+      ));
+    }
 
     // Ajustar cliente
     setClientes((prevCli) =>
