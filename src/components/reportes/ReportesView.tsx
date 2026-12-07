@@ -3,7 +3,7 @@ import {BarChart3,CalendarRange} from 'lucide-react';
 import {useApp} from '../../context/AppContext';
 
 export const ReportesView:React.FC=()=>{
- const {lotes,ventas,expenses,config,formatMoney,convertCurrency}=useApp();
+ const {lotes,ventas,expenses,config,formatMoney}=useApp();
  const today=new Date().toLocaleDateString('en-CA');
  const monthStart=new Date(new Date().getFullYear(),new Date().getMonth(),1).toLocaleDateString('en-CA');
  const [from,setFrom]=useState(monthStart),[to,setTo]=useState(today);
@@ -18,7 +18,7 @@ export const ReportesView:React.FC=()=>{
    const materialCostPerUnit=lote.unidadesProducidas>0?lote.costoTotal/lote.unidadesProducidas:0;
    const materialCostSold=materialCostPerUnit*unitsSold;
    const expenseUsd=batchExpenses.reduce((s,e)=>s+e.amountUsd,0);
-   const expenseMain=config.monedaPrincipal==='$'?expenseUsd:convertCurrency(expenseUsd,'$','Bs');
+   const expenseMain=batchExpenses.reduce((sum,expense)=>sum+(config.monedaPrincipal==='$'?expense.amountUsd:expense.amountBs),0);
    const expenseCostSold=lote.unidadesProducidas>0?expenseMain/lote.unidadesProducidas*unitsSold:0;
    return {lote,unitsSold,revenue,collections,receivables,materialCostSold,expenseMain,expenseCostSold,profit:revenue-materialCostSold-expenseCostSold};
  }),[lotes,ventas,expenses,from,to,config.monedaPrincipal,config.tasaCambioBsUSD]);
