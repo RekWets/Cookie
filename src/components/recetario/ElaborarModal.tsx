@@ -13,7 +13,7 @@ import {
   Scale,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { convertUnit, formatDualUnit } from '../../utils/units';
+import { convertUnit, formatDualUnit, isWeightUnit, isVolumeUnit } from '../../utils/units';
 
 interface ElaborarModalProps {
   isOpen: boolean;
@@ -74,12 +74,15 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
 
       // Convertir a la unidad del insumo en el inventario
       const insumoUnidad = insumo ? insumo.unidad : ing.unidad;
-      const cantidadEnUnidadInsumo = insumo
+      const unidadCompatible = Boolean(insumo) && (ing.unidad === insumoUnidad ||
+        (isWeightUnit(ing.unidad) && isWeightUnit(insumoUnidad)) ||
+        (isVolumeUnit(ing.unidad) && isVolumeUnit(insumoUnidad)));
+      const cantidadEnUnidadInsumo = insumo && unidadCompatible
         ? convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad)
-        : cantidadNecesaria;
+        : 0;
 
-      const stockSuficiente = stockDisponible >= cantidadEnUnidadInsumo;
-      const costoUnit = insumo ? insumo.costoPorUnidadBase : 0;
+      const stockSuficiente = Boolean(insumo) && unidadCompatible && stockDisponible >= cantidadEnUnidadInsumo;
+      const costoUnit = insumo && unidadCompatible ? insumo.costoPorUnidadBase : 0;
       const costoTotalItem = cantidadEnUnidadInsumo * costoUnit;
 
       costoTotalBs += costoTotalItem;
@@ -87,6 +90,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       return {
         ...ing,
         insumoEncontrado: Boolean(insumo),
+        unidadCompatible,
         cantidadNecesaria,
         cantidadEnUnidadInsumo,
         insumoUnidad,
@@ -100,7 +104,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     const costoTotalUSD = config.monedaPrincipal === '$' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, 'Bs', '$');
     const costoTotalEnBs = config.monedaPrincipal === 'Bs' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, '$', 'Bs');
     const todosDisponibles = items.every((i) => i.stockSuficiente);
-    const todosLosInsumosRegistrados = items.every((i) => i.insumoEncontrado);
+    const todosLosInsumosRegistrados = items.every((i) => i.insumoEncontrado && i.unidadCompatible);
 
     const ingresoEstimado = unidadesObtenidas * receta.precioSugeridoVenta;
     const gananciaEstimada = ingresoEstimado - costoTotalPrincipal;
@@ -129,7 +133,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     }
 
     if (!calculoMateriales.todosLosInsumosRegistrados) {
-      setErrorMsg('La receta contiene insumos que ya no existen en el inventario. Corrige la receta antes de elaborar.');
+      setErrorMsg('La receta contiene insumos inexistentes o unidades incompatibles. Corrige la receta antes de elaborar.');
       return;
     }
 
@@ -297,11 +301,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
                       >
                         <td className="py-2.5 px-3 font-medium text-[#2C1810] dark:text-[#F1EAE4]">
                           <div>{item.nombre}</div>
-                          {item.insumoUnidad !== item.unidad && (
-                            <span className="text-[10px] text-[#8C6D58] font-mono block">
-                              (Deduce {item.cantidadEnUnidadInsumo.toFixed(2)} {item.insumoUnidad} de inventario)
-                            </span>
-                          )}
+                          {!item.insumoEncontrado ? (
+                            <span className="block text-[10px] font-semibold text-red-600">Insumo no encontrado en inventario</span>
+                          ) : !item.unidadCompatible ? (
+                            <span className="block text-[10px] font-semibold text-red-600">Unidad incompatible; no se realiza conversión entre dimensiones</span>
+                          ) : item.insumoUnidad !== item.unidad ? (
+                            <span className="text-[10px] text-[#8C6D58] font-mono block">(Deduce {item.cantidadEnUnidadInsumo.toFixed(2)} {item.insumoUnidad} de inventario)</span>
+                          ) : null}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono">
                           <div className="font-semibold">{gastoDual.primary}</div>
