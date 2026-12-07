@@ -99,6 +99,10 @@ export interface Venta {
   unidadesPagadas: number;
   unidadesSinPagar: number;
   precioUnitario: number;
+  /** Precio y total congelados en USD para nuevos registros. */
+  precioUnitarioUsd?: number;
+  montoTotalUsd?: number;
+  paymentCurrency?: 'USD' | 'VES';
   montoTotal: number;
   montoPagado: number;
   montoPendiente: number;
