@@ -1375,7 +1375,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newPaidIds = productUnitIds.length > 0 ? paidIds.filter((id) => !previouslyPaidIds.includes(id)) : [];
     const newlyPaidCount = productUnitIds.length > 0 ? newPaidIds.length : Math.max(0, updates.unidadesPagadas - targetSale.unidadesPagadas);
     const paymentRate = config.tasaCambioBsUSD;
-    if (newlyPaidCount > 0 && updates.metodoPago === 'Ninguno') return { success: false, error: 'Selecciona un método de pago para registrar el cobro.' };
+    const effectivePaymentMethod = updates.metodoPago ?? targetSale.metodoPago;
+    if (newlyPaidCount > 0 && effectivePaymentMethod === 'Ninguno') return { success: false, error: 'Selecciona un método de pago para registrar el cobro.' };
     if (newlyPaidCount > 0 && (!Number.isFinite(paymentRate) || paymentRate <= 0)) return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
     const unitPriceUsd = targetSale.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? targetSale.precioUnitario : targetSale.precioUnitario / Math.max(paymentRate, 0.000001));
     const paymentCurrency = updates.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
@@ -1393,7 +1394,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         exchangeRate: paymentRate,
         amountUsd,
         amountBs: amountUsd * paymentRate,
-        method: updates.metodoPago ?? targetSale.metodoPago,
+        method: effectivePaymentMethod,
         reference: updates.referenciaPago ?? targetSale.referenciaPago ?? '',
         paidAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
