@@ -205,7 +205,6 @@ export const RecetaModal: React.FC<RecetaModalProps> = ({
           ingredientes: ingredientesActualizados,
           escalas,
         });
-        });
       }
       onClose();
     }, recetaToEdit ? `actualizar la receta "${nombre}"` : `registrar la nueva receta "${nombre}"`);
