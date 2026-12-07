@@ -55,8 +55,6 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   const salePayments = payments.filter((payment) => payment.saleId === venta.id).sort((a,b)=>new Date(a.paidAt).getTime()-new Date(b.paidAt).getTime());
   const totalCompradas = venta.cantidadComprada;
   const unidadesSinPagar = Math.max(0, totalCompradas - unidadesPagadas);
-  const montoPagado = unidadesPagadas * venta.precioUnitario;
-  const montoPendiente = unidadesSinPagar * venta.precioUnitario;
   const previouslyPaidIds = venta.paidProductUnitIds ?? [];
   const newPaidCount = hasIndividualUnits ? paidProductUnitIds.filter((id) => !previouslyPaidIds.includes(id)).length : Math.max(0, unidadesPagadas - venta.unidadesPagadas);
   const unitPriceUsd = venta.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? venta.precioUnitario : venta.precioUnitario / Math.max(config.tasaCambioBsUSD, 0.000001));
