@@ -894,12 +894,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       mesCarpeta,
       unidadesProducidas: unidadesReales,
       unidadesVendidas: 0,
-      unidadesRestantes: unidadesReales,
+      unidadesRestantes: purpose === 'customer_order' ? 0 : unidadesReales,
+      unidadesReservadas: purpose === 'customer_order' ? unidadesReales : 0,
       precioVenta,
       costoTotalMateriales,
       costoUnitario,
       gananciaEstimada,
-      status: 'En Venta',
+      status: purpose === 'customer_order' ? 'Reservadas' : 'En Venta',
       materialesGastados,
       escalaUsada: escalaEtiqueta,
     };
@@ -950,6 +951,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? { ...item, status: 'wasted', wasteReason: reason.trim(), updatedAt: new Date().toISOString() }
       : item
     ));
+    setLotes((previous) => previous.map((lote) => {
+      if (lote.id !== record.batchId) return lote;
+      const unidadesRestantes = record.status === 'available' ? Math.max(0, lote.unidadesRestantes - 1) : lote.unidadesRestantes;
+      const unidadesReservadas = record.status === 'reserved' ? Math.max(0, (lote.unidadesReservadas ?? 0) - 1) : (lote.unidadesReservadas ?? 0);
+      const status = unidadesRestantes > 0 ? 'En Venta' : unidadesReservadas > 0 ? 'Reservadas' : lote.unidadesVendidas > 0 ? 'Vendidas' : 'En proceso';
+      return { ...lote, unidadesRestantes, unidadesReservadas, status };
+    }));
     return { success: true };
   };
 
@@ -961,6 +969,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? { ...item, purpose: 'stock', status: 'available', customerId: null, customerNameSnapshot: null, deliveryDate: null, updatedAt: new Date().toISOString() }
       : item
     ));
+    setLotes((previous) => previous.map((lote) => lote.id === record.batchId ? {
+      ...lote,
+      unidadesRestantes: lote.unidadesRestantes + 1,
+      unidadesReservadas: Math.max(0, (lote.unidadesReservadas ?? 0) - 1),
+      status: 'En Venta',
+    } : lote));
     return { success: true };
   };
 
@@ -1023,7 +1037,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (lote.id !== newVentaData.loteId) return lote;
         const newVendidas = lote.unidadesVendidas + newVentaData.cantidadComprada;
         const newRestantes = Math.max(0, lote.unidadesProducidas - newVendidas);
-        const newStatus = newRestantes === 0 ? 'Vendidas' : 'En Venta';
+        const newStatus = newRestantes > 0 ? 'En Venta' : (lote.unidadesReservadas ?? 0) > 0 ? 'Reservadas' : 'Vendidas';
         return {
           ...lote,
           unidadesVendidas: newVendidas,
