@@ -102,6 +102,10 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                     <span className="text-[10px] text-[#8C6D58]">Costo unitario</span>
                     <strong className="font-mono text-xs text-[#2C1810] dark:text-[#E8C39E]">{formatMoney(record.totalCostUsd, '$')}</strong>
                   </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-[#8C6D58]">Precio de venta (USD)</span>
+                    <strong className="font-mono text-xs text-[#2C1810] dark:text-[#E8C39E]">{formatMoney(record.salePriceUsd, '$')}</strong>
+                  </div>
                   <div className="flex flex-wrap justify-end gap-2">
                     {record.status === 'reserved' && <button onClick={() => handleRelease(record.id, record.productName)} className="inline-flex items-center gap-1 rounded-lg border border-amber-300 px-2.5 py-1.5 text-[10px] font-semibold text-amber-800"><RefreshCw className="h-3 w-3" />Habilitar venta</button>}
                     {(record.status === 'available' || record.status === 'reserved') && <button onClick={() => handleWaste(record.id, record.productName)} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-600"><Trash2 className="h-3 w-3" />Registrar merma</button>}
