@@ -82,7 +82,7 @@ export interface LoteProducto {
   costoTotalMaterialesUsd?: number;
   costoUnitario: number;
   gananciaEstimada: number;
-  status: 'En Venta' | 'Vendidas' | 'En proceso' | 'Reservadas';
+  status: 'En Venta' | 'Vendidas' | 'En proceso' | 'Reservadas' | 'Merma';
   materialesGastados: MaterialGastado[];
   escalaUsada?: string;
 }
