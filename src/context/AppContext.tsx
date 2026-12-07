@@ -10,7 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
-import type { InventoryMovement, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
+import type { EquipmentRecord, ExpenseRecord, InventoryMovement, ProductionPlan, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -31,6 +31,9 @@ interface AppContextType {
   recetas: Receta[];
   lotes: LoteProducto[];
   productionRecords: ProductionRecord[];
+  expenses: ExpenseRecord[];
+  equipment: EquipmentRecord[];
+  productionPlans: ProductionPlan[];
   ventas: Venta[];
   clientes: Cliente[];
   purchases: PurchaseRecord[];
@@ -80,6 +83,14 @@ interface AppContextType {
   ) => { success: boolean; error?: string; lote?: LoteProducto; records?: ProductionRecord[] };
   markProductionRecordWasted: (id: string, reason: string) => { success: boolean; error?: string };
   releaseProductionRecord: (id: string) => { success: boolean; error?: string };
+  addExpense: (input: Omit<ExpenseRecord, 'id' | 'createdAt' | 'updatedAt' | 'batchNameSnapshot' | 'amountUsd' | 'amountBs' | 'exchangeRate'>) => { success: boolean; error?: string };
+  deleteExpense: (id: string) => { success: boolean; error?: string };
+  addEquipment: (input: Omit<EquipmentRecord, 'id' | 'createdAt' | 'updatedAt'>) => { success: boolean; error?: string };
+  updateEquipment: (record: EquipmentRecord) => { success: boolean; error?: string };
+  deleteEquipment: (id: string) => { success: boolean; error?: string };
+  addProductionPlan: (input: { recipeId: string; plannedUnits: number; plannedFor: string; customerId?: string | null; customerName?: string | null; notes?: string }) => { success: boolean; error?: string };
+  cancelProductionPlan: (id: string) => { success: boolean; error?: string };
+  deleteProductionPlan: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Lotes
   updateLote: (lote: LoteProducto) => void;
@@ -147,6 +158,9 @@ const STORAGE_KEYS = {
   VENTAS: 'dg_ventas_v1',
   CLIENTES: 'dg_clientes_v1',
   DARK_MODE: 'dg_dark_mode_v1',
+  EXPENSES: 'dg_expenses_v1',
+  EQUIPMENT: 'dg_equipment_v1',
+  PRODUCTION_PLANS: 'dg_production_plans_v1',
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -164,6 +178,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Lotes en Venta
   const [lotes, setLotes] = useState<LoteProducto[]>(() => readStoredValue(STORAGE_KEYS.LOTES, initialLotes));
   const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>(() => readStoredValue('dg_production_records_v1', []));
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => readStoredValue(STORAGE_KEYS.EXPENSES, []));
+  const [equipment, setEquipment] = useState<EquipmentRecord[]>(() => readStoredValue(STORAGE_KEYS.EQUIPMENT, []));
+  const [productionPlans, setProductionPlans] = useState<ProductionPlan[]>(() => readStoredValue(STORAGE_KEYS.PRODUCTION_PLANS, []));
 
   // Ventas
   const [ventas, setVentas] = useState<Venta[]>(() => readStoredValue(STORAGE_KEYS.VENTAS, initialVentas));
@@ -319,6 +336,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem('dg_production_records_v1', JSON.stringify(productionRecords));
   }, [storageReady, productionRecords]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+  }, [storageReady, expenses]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.EQUIPMENT, JSON.stringify(equipment));
+  }, [storageReady, equipment]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.PRODUCTION_PLANS, JSON.stringify(productionPlans));
+  }, [storageReady, productionPlans]);
 
   useEffect(() => {
     if (!storageReady) return;
