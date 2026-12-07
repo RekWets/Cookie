@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Receta } from '../../types';
+import { convertUnit, isWeightUnit, isVolumeUnit } from '../../utils/units';
 import {
   Search,
   Plus,
@@ -26,7 +27,7 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
   onOpenEditRecetaModal,
   onOpenElaborarModal,
 }) => {
-  const { recetas, deleteReceta, executeWithAdminAuth, formatMoney } = useApp();
+  const { recetas, insumos, deleteReceta, executeWithAdminAuth, formatMoney } = useApp();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -55,6 +56,21 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
   const recientes = useMemo(() => {
     return recetas.slice(0, 3);
   }, [recetas]);
+
+  const estimateRecipeCost = (receta: Receta) => {
+    let total = 0;
+    let incomplete = false;
+    for (const ingredient of receta.ingredientes) {
+      const article = insumos.find((item) => item.id === ingredient.insumoId);
+      if (!article) { incomplete = true; continue; }
+      const compatible = ingredient.unidad === article.unidad ||
+        (isWeightUnit(ingredient.unidad) && isWeightUnit(article.unidad)) ||
+        (isVolumeUnit(ingredient.unidad) && isVolumeUnit(article.unidad));
+      if (!compatible) { incomplete = true; continue; }
+      total += convertUnit(ingredient.cantidad, ingredient.unidad, article.unidad) * article.costoPorUnidadBase;
+    }
+    return { total, incomplete, grossMargin: receta.precioSugeridoVenta * receta.porcionesBase - total };
+  };
 
   return (
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-7 bg-[#FBF9F6] dark:bg-[#150F0D]">
@@ -245,6 +261,20 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
                   <span className="font-mono font-bold text-[#3E2010] dark:text-[#E8C39E]">
                     {formatMoney(receta.precioSugeridoVenta)}
                   </span>
+                </div>
+
+                <div className="rounded-lg bg-[#F8F6F2] px-3 py-2 text-[10px] text-[#7A5B49] dark:bg-[#261C18] dark:text-[#C5A898]">
+                  {(() => {
+                    const cost = estimateRecipeCost(receta);
+                    return cost.incomplete ? (
+                      <span>Costo de insumos incompleto: revisa los ingredientes vinculados al inventario.</span>
+                    ) : (
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span>Costo de insumos: <strong className="font-mono">{formatMoney(cost.total)}</strong></span>
+                        <span>Margen bruto estimado: <strong className={`font-mono ${cost.grossMargin >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>{formatMoney(cost.grossMargin)}</strong></span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex items-center gap-2">
