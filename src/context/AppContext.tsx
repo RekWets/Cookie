@@ -1405,6 +1405,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const newMontoPagado = validPagadas * v.precioUnitario;
         const newMontoPendiente = validSinPagar * v.precioUnitario;
+        const newMontoPagadoUsd = validPagadas * unitPriceUsd;
+        const newMontoPendienteUsd = validSinPagar * unitPriceUsd;
 
         let newStatus: VentaStatus = 'Pagado';
         if (validSinPagar === totalUnidades) {
@@ -1415,12 +1417,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         // Actualizar deuda del cliente en base a la diferencia
         const diferenciaDeuda = newMontoPendiente - v.montoPendiente;
+        const oldPendingUsd = v.montoPendienteUsd ?? Math.max(0, (v.montoTotalUsd ?? unitPriceUsd * totalUnidades) - (v.montoPagadoUsd ?? unitPriceUsd * v.unidadesPagadas));
+        const diferenciaDeudaUsd = newMontoPendienteUsd - oldPendingUsd;
         setClientes((prevCli) =>
           prevCli.map((c) =>
             c.id === v.clienteId
               ? {
                   ...c,
                   totalDeuda: Math.max(0, c.totalDeuda + diferenciaDeuda),
+                  totalDeudaUsd: Math.max(0, (c.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? c.totalDeuda : c.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + diferenciaDeudaUsd),
                 }
               : c
           )
@@ -1434,6 +1439,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           unidadesSinPagar: validSinPagar,
           montoPagado: newMontoPagado,
           montoPendiente: newMontoPendiente,
+          montoPagadoUsd: newMontoPagadoUsd,
+          montoPendienteUsd: newMontoPendienteUsd,
           status: newStatus,
           metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : v.metodoPago,
           referenciaPago:
