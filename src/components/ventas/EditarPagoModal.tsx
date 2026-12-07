@@ -32,6 +32,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Pago Móvil');
+  const [paymentCurrency, setPaymentCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
   const [referenciaPago, setReferenciaPago] = useState<string>('');
   const [nota, setNota] = useState<string>('');
 
@@ -42,6 +43,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
       setUnidadesPagadas(venta.productUnitIds?.length ? paidIds.length : venta.unidadesPagadas);
       setFormError(null);
       setMetodoPago(venta.metodoPago);
+      setPaymentCurrency(config.monedaPrincipal === '$' ? 'USD' : 'VES');
       setReferenciaPago(venta.referenciaPago || '');
       setNota(venta.nota || '');
     }
@@ -54,15 +56,25 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
   const unidadesSinPagar = Math.max(0, totalCompradas - unidadesPagadas);
   const montoPagado = unidadesPagadas * venta.precioUnitario;
   const montoPendiente = unidadesSinPagar * venta.precioUnitario;
+  const previouslyPaidIds = venta.paidProductUnitIds ?? [];
+  const newPaidCount = hasIndividualUnits ? paidProductUnitIds.filter((id) => !previouslyPaidIds.includes(id)).length : Math.max(0, unidadesPagadas - venta.unidadesPagadas);
+  const unitPriceUsd = venta.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? venta.precioUnitario : venta.precioUnitario / Math.max(config.tasaCambioBsUSD, 0.000001));
+  const newPaymentUsd = unitPriceUsd * newPaidCount;
+  const newPaymentOriginal = paymentCurrency === 'USD' ? newPaymentUsd : newPaymentUsd * config.tasaCambioBsUSD;
   const estaCompletamentePagado = unidadesSinPagar === 0;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (newPaidCount <= 0) {
+      setFormError('Selecciona al menos una unidad pendiente para registrar un nuevo cobro.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       const result = editVentaPayment(venta.id, {
         unidadesPagadas,
         paidProductUnitIds: hasIndividualUnits ? paidProductUnitIds : undefined,
+        paymentCurrency,
         metodoPago,
         referenciaPago,
         nota,
@@ -138,13 +150,13 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
                 <div className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
                   {(venta.productUnitIds ?? []).map((unitId) => (
                     <label key={unitId} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-white dark:hover:bg-[#1E1714]">
-                      <input type="checkbox" checked={paidProductUnitIds.includes(unitId)} onChange={(e) => {
+                      <input type="checkbox" checked={paidProductUnitIds.includes(unitId)} disabled={previouslyPaidIds.includes(unitId)} onChange={(e) => {
                         const next = e.target.checked ? [...paidProductUnitIds, unitId] : paidProductUnitIds.filter((id) => id !== unitId);
                         setPaidProductUnitIds(next);
                         setUnidadesPagadas(next.length);
                       }} />
                       <span className="font-mono">Unidad {unitId.slice(-8).toUpperCase()}</span>
-                      <span className="ml-auto text-[10px] text-[#8C6D58]">Pago completo: {formatMoney(venta.precioUnitario)}</span>
+                      <span className="ml-auto text-[10px] text-[#8C6D58]">{previouslyPaidIds.includes(unitId) ? 'Pago ya registrado' : 'Pago completo: ' + formatMoney(venta.precioUnitario)}</span>
                     </label>
                   ))}
                 </div>
@@ -197,6 +209,12 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
             </div>
           </div>
 
+          <div className="rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <span className="block text-[10px] text-[#8C6D58]">Nuevo cobro de esta actualización</span>
+            <strong className="block font-mono text-base">{formatMoney(newPaymentOriginal, paymentCurrency === 'USD' ? '$' : 'Bs')}</strong>
+            <span className="text-[10px] text-[#8C6D58]">Equivalente: {formatMoney(newPaymentUsd, '$')} · {newPaidCount} unidad(es) · Tasa {config.tasaCambioBsUSD}</span>
+          </div>
+
           {/* Método de Pago & Referencia */}
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className="space-y-1">
@@ -214,6 +232,13 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
                 <option value="Dólares Efectivo">Dólares Efectivo</option>
                 <option value="Zelle">Zelle</option>
                 <option value="Ninguno">Ninguno (Fiado)</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Moneda del cobro:</label>
+              <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
               </select>
             </div>
 
