@@ -155,6 +155,7 @@ export const EditarPagoModal: React.FC<EditarPagoModalProps> = ({
                         const next = e.target.checked ? [...paidProductUnitIds, unitId] : paidProductUnitIds.filter((id) => id !== unitId);
                         setPaidProductUnitIds(next);
                         setUnidadesPagadas(next.length);
+                        if (next.length > previouslyPaidIds.length && metodoPago === 'Ninguno') setMetodoPago('Efectivo');
                       }} />
                       <span className="font-mono">Unidad {unitId.slice(-8).toUpperCase()}</span>
                       <span className="ml-auto text-[10px] text-[#8C6D58]">{previouslyPaidIds.includes(unitId) ? 'Pago ya registrado' : 'Pago completo: ' + formatMoney(venta.precioUnitario)}</span>
