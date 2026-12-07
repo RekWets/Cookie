@@ -30,6 +30,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 }) => {
   const {
     insumos,
+    purchases,
     deleteInsumo,
     restockInsumo,
     executeWithAdminAuth,
@@ -342,6 +343,48 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           </tbody>
         </table>
       </div>
+
+      {/* Historial de compras: conserva la moneda y tasa originales de cada operación. */}
+      <section className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold text-lg text-[#2C1810] dark:text-[#F1EAE4]">Historial de compras</h2>
+            <p className="text-[11px] text-[#8C6D58] dark:text-[#A0816E]">Últimos 20 registros. Los importes históricos no cambian cuando se actualiza la tasa.</p>
+          </div>
+          <span className="text-[11px] text-[#8C6D58]">{purchases.length} compras registradas</span>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-[#3E2010]/15 dark:border-[#38261E] bg-white dark:bg-[#1E1613] shadow-2xs">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr className="bg-[#F1ECE4] dark:bg-[#2A1F1B] text-[#5C3D2E] dark:text-[#E5D5C9]">
+                <th className="py-3 px-4 font-semibold">Fecha</th>
+                <th className="py-3 px-3 font-semibold">Insumo</th>
+                <th className="py-3 px-3 font-semibold text-right">Cantidad</th>
+                <th className="py-3 px-3 font-semibold text-right">Total USD</th>
+                <th className="py-3 px-3 font-semibold text-right">Total Bs</th>
+                <th className="py-3 px-4 font-semibold text-right">Tasa aplicada</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
+              {purchases.length === 0 ? (
+                <tr><td colSpan={6} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
+              ) : purchases.slice(0, 20).flatMap((purchase) => purchase.lines.map((line, index) => {
+                const article = insumos.find((item) => item.id === line.articleId);
+                return (
+                  <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
+                    <td className="py-3 px-4 whitespace-nowrap">{new Date(purchase.purchasedAt).toLocaleString('es-VE')}</td>
+                    <td className="py-3 px-3 font-medium">{article?.nombre ?? 'Insumo eliminado'}</td>
+                    <td className="py-3 px-3 text-right font-mono">{line.quantity} {line.unit}</td>
+                    <td className="py-3 px-3 text-right font-mono">{purchase.totalUsd.toFixed(2)} $</td>
+                    <td className="py-3 px-3 text-right font-mono">{purchase.totalBs.toFixed(2)} Bs</td>
+                    <td className="py-3 px-4 text-right font-mono">{purchase.exchangeRate.toFixed(4)} Bs/$</td>
+                  </tr>
+                );
+              }))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Reabastecer Quick Modal */}
       {restockModalItem && (
