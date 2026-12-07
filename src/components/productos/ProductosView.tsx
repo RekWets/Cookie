@@ -160,7 +160,7 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
               </div>
 
               {/* Stats strip */}
-              <div className="grid grid-cols-3 gap-2 p-2.5 bg-[#F8F6F2] dark:bg-[#261C18] rounded-xl text-center">
+              <div className="grid grid-cols-4 gap-2 p-2.5 bg-[#F8F6F2] dark:bg-[#261C18] rounded-xl text-center">
                 <div>
                   <span className="text-[10px] text-[#7A5B49] block">Producidas:</span>
                   <span className="font-mono text-xs font-bold text-[#2C1810] dark:text-[#F1EAE4]">
@@ -171,6 +171,12 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                   <span className="text-[10px] text-[#7A5B49] block">Vendidas:</span>
                   <span className="font-mono text-xs font-bold text-emerald-700">
                     {lote.unidadesVendidas}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-[#7A5B49] block">Reservadas:</span>
+                  <span className="font-mono text-xs font-bold text-amber-700">
+                    {lote.unidadesReservadas ?? 0}
                   </span>
                 </div>
                 <div>
