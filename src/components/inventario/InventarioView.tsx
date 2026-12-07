@@ -91,6 +91,10 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   const handleRestockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!restockModalItem) return;
+    if (!Number.isFinite(config.tasaCambioBsUSD) || config.tasaCambioBsUSD <= 0) {
+      setAdjustError('Configura una tasa de cambio válida antes de registrar el reabastecimiento.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       restockInsumo(restockModalItem.id, restockAmount, restockCost, restockCurrency);
