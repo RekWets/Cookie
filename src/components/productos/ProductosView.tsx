@@ -200,7 +200,7 @@ export const ProductosView: React.FC<ProductosViewProps> = ({ onOpenElaborarModa
                 <div>
                   <span className="text-[10px] text-[#8C6D58] block">Precio de venta:</span>
                   <span className="font-mono text-sm font-bold text-[#3E2010] dark:text-[#E8C39E]">
-                    {formatMoney(lote.precioVenta)}
+                    {lote.precioVentaUsd !== undefined ? formatMoney(lote.precioVentaUsd, '$') : formatMoney(lote.precioVenta)}
                   </span>
                 </div>
                 <button
