@@ -17,7 +17,8 @@ import {
   Package,
   Scale,
 } from 'lucide-react';
-import { formatDualUnit, isWeightUnit, isVolumeUnit } from '../../utils/units';
+import { formatDualUnit } from '../../utils/units';
+import { CompraModal } from './CompraModal';
 
 interface InventarioViewProps {
   onOpenNewInsumoModal: () => void;
@@ -31,6 +32,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   const {
     insumos,
     purchases,
+    suppliers,
     deleteInsumo,
     restockInsumo,
     executeWithAdminAuth,
@@ -38,6 +40,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
     config,
   } = useApp();
 
+  const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todos' | InsumoStatus>('Todos');
 
@@ -88,6 +91,14 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
             Seguimiento en tiempo real de insumos comprados, consumidos y restantes.
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => setPurchaseModalOpen(true)}
+          className="px-4 py-2.5 rounded-xl border border-[#3E2010]/20 bg-white text-[#3E2010] text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-all self-start sm:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Registrar compra</span>
+        </button>
         <button
           onClick={onOpenNewInsumoModal}
           className="px-4 py-2.5 rounded-xl bg-[#3E2010] hover:bg-[#28150A] text-white text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-all self-start sm:self-auto"
@@ -95,6 +106,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           <Plus className="w-4 h-4" />
           <span>+ Registrar Insumo</span>
         </button>
+        </div>
       </div>
 
       {/* KPI Stats */}
@@ -360,6 +372,7 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
             <thead>
               <tr className="bg-[#F1ECE4] dark:bg-[#2A1F1B] text-[#5C3D2E] dark:text-[#E5D5C9]">
                 <th className="py-3 px-4 font-semibold">Fecha</th>
+                <th className="py-3 px-3 font-semibold">Proveedor</th>
                 <th className="py-3 px-3 font-semibold">Insumo</th>
                 <th className="py-3 px-3 font-semibold text-right">Cantidad</th>
                 <th className="py-3 px-3 font-semibold text-right">Total USD</th>
@@ -369,16 +382,17 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
             </thead>
             <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
               {purchases.length === 0 ? (
-                <tr><td colSpan={6} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
+                <tr><td colSpan={7} className="py-8 text-center text-[#8C6D58]">Todavía no hay compras registradas.</td></tr>
               ) : purchases.slice(0, 20).flatMap((purchase) => purchase.lines.map((line, index) => {
                 const article = insumos.find((item) => item.id === line.articleId);
                 return (
                   <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
                     <td className="py-3 px-4 whitespace-nowrap">{new Date(purchase.purchasedAt).toLocaleString('es-VE')}</td>
+                    <td className="py-3 px-3">{purchase.supplierId ? (suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? 'Proveedor eliminado') : 'Sin proveedor'}</td>
                     <td className="py-3 px-3 font-medium">{article?.nombre ?? 'Insumo eliminado'}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.quantity} {line.unit}</td>
-                    <td className="py-3 px-3 text-right font-mono">{purchase.totalUsd.toFixed(2)} $</td>
-                    <td className="py-3 px-3 text-right font-mono">{purchase.totalBs.toFixed(2)} Bs</td>
+                    <td className="py-3 px-3 text-right font-mono">{line.lineTotalUsd.toFixed(2)} $</td>
+                    <td className="py-3 px-3 text-right font-mono">{line.lineTotalBs.toFixed(2)} Bs</td>
                     <td className="py-3 px-4 text-right font-mono">{purchase.exchangeRate.toFixed(4)} Bs/$</td>
                   </tr>
                 );
@@ -387,6 +401,8 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
           </table>
         </div>
       </section>
+
+      <CompraModal isOpen={purchaseModalOpen} onClose={() => setPurchaseModalOpen(false)} />
 
       {/* Reabastecer Quick Modal */}
       {restockModalItem && (
