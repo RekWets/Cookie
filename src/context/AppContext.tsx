@@ -519,7 +519,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES',
     articleNameSnapshot = ''
   ): PurchaseRecord => {
-    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const exchangeRate = config.tasaCambioBsUSD;
+    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) return { success: false, error: 'Configura una tasa de cambio válida antes de registrar la compra.' };
     const totalUsd = currency === 'USD' ? totalCost : totalCost / exchangeRate;
     const totalBs = currency === 'VES' ? totalCost : totalCost * exchangeRate;
 
