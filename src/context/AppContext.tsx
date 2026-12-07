@@ -1537,16 +1537,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.insumos) setInsumos(parsed.insumos);
         if (parsed.recetas) setRecetas(parsed.recetas);
         if (parsed.lotes) setLotes(parsed.lotes);
-        if (Array.isArray(parsed.productionRecords)) setProductionRecords(parsed.productionRecords);
-        if (Array.isArray(parsed.expenses)) setExpenses(parsed.expenses);
-        if (Array.isArray(parsed.payments)) setPayments(parsed.payments);
-        if (Array.isArray(parsed.equipment)) setEquipment(parsed.equipment);
-        if (Array.isArray(parsed.productionPlans)) setProductionPlans(parsed.productionPlans);
-        if (parsed.ventas) setVentas(parsed.ventas);
-        if (parsed.clientes) setClientes(parsed.clientes);
-        if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
-        if (Array.isArray(parsed.suppliers)) setSuppliers(parsed.suppliers);
-        if (Array.isArray(parsed.inventoryMovements)) setInventoryMovements(parsed.inventoryMovements);
+        setProductionRecords(Array.isArray(parsed.productionRecords) ? parsed.productionRecords : []);
+        setExpenses(Array.isArray(parsed.expenses) ? parsed.expenses : []);
+        setPayments(Array.isArray(parsed.payments) ? parsed.payments : []);
+        setEquipment(Array.isArray(parsed.equipment) ? parsed.equipment : []);
+        setProductionPlans(Array.isArray(parsed.productionPlans) ? parsed.productionPlans : []);
+        setVentas(Array.isArray(parsed.ventas) ? parsed.ventas : []);
+        setClientes(Array.isArray(parsed.clientes) ? parsed.clientes : []);
+        setPurchases(Array.isArray(parsed.purchases) ? parsed.purchases : []);
+        setSuppliers(Array.isArray(parsed.suppliers) ? parsed.suppliers : []);
+        setInventoryMovements(Array.isArray(parsed.inventoryMovements) ? parsed.inventoryMovements : []);
         return true;
       }
       return false;
