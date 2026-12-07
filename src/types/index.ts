@@ -71,11 +71,12 @@ export interface LoteProducto {
   unidadesProducidas: number;
   unidadesVendidas: number;
   unidadesRestantes: number;
+  unidadesReservadas?: number;
   precioVenta: number; // en Bs o $ según configuración
   costoTotalMateriales: number;
   costoUnitario: number;
   gananciaEstimada: number;
-  status: 'En Venta' | 'Vendidas' | 'En proceso';
+  status: 'En Venta' | 'Vendidas' | 'En proceso' | 'Reservadas';
   materialesGastados: MaterialGastado[];
   escalaUsada?: string;
 }
