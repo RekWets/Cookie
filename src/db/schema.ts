@@ -21,6 +21,7 @@ export const COOKIE_STORES = {
   sales: 'sales',
   payments: 'payments',
   expenses: 'expenses',
+  equipment: 'equipment',
   exchangeRates: 'exchangeRates',
   activities: 'activities',
   syncOperations: 'syncOperations',
@@ -106,6 +107,41 @@ export interface InventoryMovement extends IdentifiedRecord {
   difference: number;
   reason: string;
   occurredAt: string;
+}
+
+export interface ExpenseRecord extends IdentifiedRecord {
+  batchId: string;
+  batchNameSnapshot: string;
+  category: 'Gas' | 'Agua' | 'Electricidad' | 'Empaque' | 'Transporte' | 'Otro';
+  description: string;
+  currency: 'USD' | 'VES';
+  amountOriginal: number;
+  exchangeRate: number;
+  amountUsd: number;
+  amountBs: number;
+  occurredAt: string;
+  notes?: string;
+}
+
+export interface EquipmentRecord extends IdentifiedRecord {
+  name: string;
+  category: string;
+  quantity: number;
+  condition: 'Nuevo' | 'Bueno' | 'Requiere mantenimiento' | 'Fuera de servicio';
+  availability: 'Disponible' | 'En uso' | 'Prestado' | 'Fuera de servicio';
+  location?: string;
+  notes?: string;
+}
+
+export interface ProductionPlan extends IdentifiedRecord {
+  recipeId: string;
+  recipeNameSnapshot: string;
+  plannedUnits: number;
+  plannedFor: string;
+  customerId: string | null;
+  customerNameSnapshot: string | null;
+  notes?: string;
+  status: 'planned' | 'cancelled';
 }
 
 export interface PurchaseRecord extends IdentifiedRecord {
