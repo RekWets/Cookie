@@ -78,6 +78,8 @@ export interface LoteProducto {
   /** Precio de venta unitario congelado en USD para esta producción. */
   precioVentaUsd?: number; // en Bs o $ según configuración
   costoTotalMateriales: number;
+  /** Costo total de materiales congelado en USD al producir el lote. */
+  costoTotalMaterialesUsd?: number;
   costoUnitario: number;
   gananciaEstimada: number;
   status: 'En Venta' | 'Vendidas' | 'En proceso' | 'Reservadas';
