@@ -1124,6 +1124,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteLote = (id: string): { success: boolean; error?: string } => {
     if (!lotes.some((lote) => lote.id === id)) return { success: false, error: 'El lote ya no existe.' };
     if (productionRecords.some((record) => record.batchId === id)) return { success: false, error: 'No se puede eliminar un lote que conserva unidades individuales. Registra las ventas o mermas para conservar su trazabilidad.' };
+    if (expenses.some((expense) => expense.batchId === id)) return { success: false, error: 'No se puede eliminar un lote que tiene gastos asignados; conserva la trazabilidad de sus costos.' };
     if (ventas.some((sale) => sale.loteId === id)) return { success: false, error: 'No se puede eliminar un lote con ventas registradas; conserva el historial y corrige la venta si es necesario.' };
     setLotes((prev) => prev.filter((l) => l.id !== id));
     if (selectedLoteId === id) setSelectedLoteId(null);
