@@ -1123,6 +1123,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const unidadesSinPagar = Math.max(0, totalUnidades - unidadesPagadas);
         const montoPagado = unidadesPagadas * v.precioUnitario;
         const montoPendiente = unidadesSinPagar * v.precioUnitario;
+        const productUnitIds = v.productUnitIds ?? [];
+        const paidProductUnitIds = productUnitIds.length > 0
+          ? newStatus === 'Pagado' ? productUnitIds
+            : newStatus === 'No Pagado' || newStatus === 'Sin pagar' ? []
+            : productUnitIds.slice(0, unidadesPagadas)
+          : (v.paidProductUnitIds ?? []);
 
         // Actualizar deuda en el cliente
         const diferenciaDeuda = montoPendiente - v.montoPendiente;
@@ -1141,6 +1147,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...v,
           status: newStatus,
           unidadesPagadas,
+          paidProductUnitIds,
           unidadesSinPagar,
           montoPagado,
           montoPendiente,
