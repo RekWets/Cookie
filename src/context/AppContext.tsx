@@ -711,7 +711,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Recetas CRUD
+  const isValidRecipe = (recipe: Pick<Receta, 'nombre' | 'porcionesBase' | 'precioSugeridoVenta' | 'ingredientes'>) => {
+    if (!recipe.nombre.trim() || !Number.isFinite(recipe.porcionesBase) || recipe.porcionesBase <= 0 ||
+      !Number.isFinite(recipe.precioSugeridoVenta) || recipe.precioSugeridoVenta < 0 || recipe.ingredientes.length === 0) return false;
+    return recipe.ingredientes.every((ingredient) => {
+      const article = insumos.find((item) => item.id === ingredient.insumoId);
+      const compatible = article && (ingredient.unidad === article.unidad ||
+        (isWeightUnit(ingredient.unidad) && isWeightUnit(article.unidad)) ||
+        (isVolumeUnit(ingredient.unidad) && isVolumeUnit(article.unidad)));
+      return Boolean(compatible) && Number.isFinite(ingredient.cantidad) && ingredient.cantidad > 0;
+    });
+  };
+
   const addReceta = (newRecetaData: Omit<Receta, 'id' | 'createdAt'>) => {
+    if (!isValidRecipe(newRecetaData)) return;
     const newReceta: Receta = {
       ...newRecetaData,
       id: `rec-${Date.now()}`,
@@ -721,6 +734,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateReceta = (updated: Receta) => {
+    if (!isValidRecipe(updated)) return;
     setRecetas((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   };
 
@@ -737,6 +751,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const receta = recetas.find((r) => r.id === recetaId);
     if (!receta) return { success: false, error: 'Receta no encontrada' };
+    if (!Number.isFinite(unidadesReales) || unidadesReales <= 0) return { success: false, error: 'La cantidad producida debe ser mayor que cero.' };
+    if (!Number.isFinite(multiplicador) || multiplicador <= 0) return { success: false, error: 'El multiplicador de la receta no es válido.' };
+    if (!receta.ingredientes.length) return { success: false, error: 'La receta no tiene ingredientes configurados.' };
 
     // Validar existencias de insumos
     const faltantes: string[] = [];
@@ -746,6 +763,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const ing of receta.ingredientes) {
       const insumo = insumos.find((i) => i.id === ing.insumoId);
       const cantidadNecesaria = ing.cantidad * multiplicador;
+      if (!Number.isFinite(cantidadNecesaria) || cantidadNecesaria <= 0) {
+        faltantes.push(`${ing.nombre} (cantidad de ingrediente no válida)`);
+        continue;
+      }
 
       if (!insumo) {
         faltantes.push(`${ing.nombre} (No existe en inventario)`);
