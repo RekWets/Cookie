@@ -22,7 +22,12 @@ const LEGACY_KEYS: Record<string, CookieStoreName> = {
   dg_production_plans_v1: COOKIE_STORES.productionPlans,
 };
 
-const MIGRATION_KEY = 'legacyLocalStorageMigrationV1';
+const PREVIOUS_MIGRATION_KEY = 'legacyLocalStorageMigrationV1';
+const MIGRATION_KEY = 'legacyLocalStorageMigrationV2';
+const PREVIOUSLY_MIGRATED_KEYS = new Set([
+  'dg_config_v1', 'dg_insumos_v1', 'dg_recetas_v1', 'dg_lotes_v1',
+  'dg_ventas_v1', 'dg_clientes_v1', 'dg_purchases_v1',
+]);
 
 export interface MigrationResult {
   status: 'migrated' | 'already-migrated' | 'no-legacy-data' | 'needs-review';
@@ -53,21 +58,32 @@ export async function migrateLegacyLocalStorage(): Promise<MigrationResult> {
     checkTx.onabort = () => reject(checkTx.error ?? new Error('No se pudo consultar el estado de migración.'));
     checkTx.onerror = () => reject(checkTx.error ?? new Error('Error consultando la migración.'));
   });
-  const markerRequest = checkTx.objectStore(COOKIE_STORES.syncMetadata).get(MIGRATION_KEY);
-  const marker = await new Promise<SyncMetadata | undefined>((resolve, reject) => {
-    markerRequest.onsuccess = () => resolve(markerRequest.result as SyncMetadata | undefined);
-    markerRequest.onerror = () => reject(markerRequest.error ?? new Error('No se pudo leer el marcador.'));
+  const metadataStore = checkTx.objectStore(COOKIE_STORES.syncMetadata);
+  const readMarker = (key: string) => new Promise<SyncMetadata | undefined>((resolve, reject) => {
+    const request = metadataStore.get(key);
+    request.onsuccess = () => resolve(request.result as SyncMetadata | undefined);
+    request.onerror = () => reject(request.error ?? new Error('No se pudo leer el marcador de migración.'));
   });
+  const [marker, previousMarker] = await Promise.all([
+    readMarker(MIGRATION_KEY),
+    readMarker(PREVIOUS_MIGRATION_KEY),
+  ]);
   await checkDone;
 
   if (marker?.value === 'completed') {
     return { status: 'already-migrated', imported: {}, warnings: [] };
   }
+  // Si V1 ya se ejecutó, no reimportar colecciones antiguas desde localStorage:
+  // podrían estar desactualizadas respecto a IndexedDB. Solo importar los módulos
+  // que V1 todavía no almacenaba.
+  const keysToMigrate = previousMarker?.value === 'completed'
+    ? Object.entries(LEGACY_KEYS).filter(([key]) => !PREVIOUSLY_MIGRATED_KEYS.has(key))
+    : Object.entries(LEGACY_KEYS);
 
   const warnings: string[] = [];
   const prepared: PreparedEntry[] = [];
 
-  for (const [key, store] of Object.entries(LEGACY_KEYS)) {
+  for (const [key, store] of keysToMigrate) {
     let raw: string | null;
     try {
       raw = localStorage.getItem(key);
