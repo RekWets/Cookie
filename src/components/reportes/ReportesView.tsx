@@ -7,7 +7,7 @@ export const ReportesView:React.FC=()=>{
  const today=new Date().toLocaleDateString('en-CA');
  const monthStart=new Date(new Date().getFullYear(),new Date().getMonth(),1).toLocaleDateString('en-CA');
  const [from,setFrom]=useState(monthStart),[to,setTo]=useState(today);
- const inRange=(value:string)=>{const day=(value||'').slice(0,10);return day>=from&&day<=to;};
+ const inRange=(value?:string)=>{const day=(value||'').slice(0,10);return day>=from&&day<=to;};
  const toUsd=(amount:number)=>config.monedaPrincipal==='$'?amount:amount/Math.max(config.tasaCambioBsUSD,0.000001);
  const rows=useMemo(()=>lotes.map(lote=>{
    const allBatchSales=ventas.filter(v=>v.loteId===lote.id);
