@@ -166,7 +166,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     nombreNegocio: '',
     nombreUsuario: '',
     emailAdmin: '',
-    monedaPrincipal: '
+    monedaPrincipal: '$',
+    tasaCambioBsUSD: 0,
+    claveAdmin: '1234',
+    avatarUrl: '',
+  }));
+
+  // Insumos
   const [insumos, setInsumos] = useState<Insumo[]>(() => readStoredValue(STORAGE_KEYS.INSUMOS, []));
 
   // Recetas
