@@ -1522,22 +1522,213 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setConfig((prev) => ({ ...prev, ...newConfig }));
   };
 
+  // Reinicio de datos operativos: conserva exclusivamente el PIN administrador.
+  // El resto de la configuración queda vacío para que el usuario la complete.
   const resetToDefaults = () => {
-    setConfig(initialConfig);
-    setInsumos(initialInsumos);
-    setRecetas(initialRecetas);
-    setLotes(initialLotes);
+    setConfig({
+      nombreNegocio: '',
+      nombreUsuario: '',
+      emailAdmin: '',
+      monedaPrincipal: '
+
+  const exportDatabaseJson = (): string => {
+    const data = {
+      exportDate: new Date().toISOString(),
+      config,
+      insumos,
+      recetas,
+      lotes,
+      productionRecords,
+      expenses,
+      payments,
+      equipment,
+      productionPlans,
+      ventas,
+      clientes,
+      purchases,
+      suppliers,
+      inventoryMovements,
+    };
+    return JSON.stringify(data, null, 2);
+  };
+
+  const importDatabaseJson = (jsonString: string): boolean => {
+    try {
+      const parsed = JSON.parse(jsonString);
+      const isRecordArray = (value: unknown): boolean =>
+        Array.isArray(value) && value.every((record) =>
+          record !== null && typeof record === 'object' && !Array.isArray(record) &&
+          typeof (record as { id?: unknown }).id === 'string' && Boolean((record as { id: string }).id.trim())
+        );
+      const requiredCollections = ['insumos', 'recetas', 'lotes'];
+      const optionalCollections = [
+        'productionRecords', 'expenses', 'payments', 'equipment', 'productionPlans',
+        'ventas', 'clientes', 'purchases', 'suppliers', 'inventoryMovements',
+      ];
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      if (!requiredCollections.every((key) => isRecordArray(parsed[key]))) return false;
+      if (!optionalCollections.every((key) => parsed[key] === undefined || isRecordArray(parsed[key]))) return false;
+      if (parsed.config !== undefined && (!parsed.config || typeof parsed.config !== 'object' || Array.isArray(parsed.config))) return false;
+
+      if (parsed.config) setConfig(parsed.config);
+      setInsumos(parsed.insumos);
+      setRecetas(parsed.recetas);
+      setLotes(parsed.lotes);
+      setProductionRecords(parsed.productionRecords ?? []);
+      setExpenses(parsed.expenses ?? []);
+      setPayments(parsed.payments ?? []);
+      setEquipment(parsed.equipment ?? []);
+      setProductionPlans(parsed.productionPlans ?? []);
+      setVentas(parsed.ventas ?? []);
+      setClientes(parsed.clientes ?? []);
+      setPurchases(parsed.purchases ?? []);
+      setSuppliers(parsed.suppliers ?? []);
+      setInventoryMovements(parsed.inventoryMovements ?? []);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (storageError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] p-6 text-[#2C1810]">
+        <div className="max-w-xl rounded-2xl border border-red-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold">No se pudo abrir Cookie de forma segura</h1>
+          <p className="mt-3 whitespace-pre-wrap text-sm text-gray-700">{storageError}</p>
+          <p className="mt-3 text-sm text-gray-600">
+            Los datos anteriores de localStorage no se han eliminado. Corrige el problema y vuelve a cargar la aplicación.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 rounded-lg bg-[#3E2010] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Volver a intentar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!storageReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FBF9F6] text-[#5C3D2E]">
+        <div className="text-center">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-[#E8DFD3] border-t-[#3E2010]" />
+          <p className="mt-4 text-sm font-medium">Preparando almacenamiento seguro…</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AppContext.Provider
+      value={{
+        config,
+        insumos,
+        recetas,
+        lotes,
+        productionRecords,
+        expenses,
+        payments,
+        equipment,
+        productionPlans,
+        ventas,
+        clientes,
+        purchases,
+        suppliers,
+        addSupplier,
+        addPurchase,
+        inventoryMovements,
+        adjustPhysicalStock,
+        isAdminUnlocked,
+        selectedLoteId,
+        activeNavTab,
+        isDarkMode,
+        setActiveNavTab,
+        setSelectedLoteId,
+        toggleDarkMode,
+        formatMoney,
+        convertCurrency,
+        verifyAdminPin,
+        lockAdmin,
+        unlockAdmin,
+        executeWithAdminAuth,
+        addInsumo,
+        updateInsumo,
+        deleteInsumo,
+        restockInsumo,
+        addReceta,
+        updateReceta,
+        deleteReceta,
+        elaborarReceta,
+        markProductionRecordWasted,
+        releaseProductionRecord,
+        addExpense,
+        deleteExpense,
+        addEquipment,
+        updateEquipment,
+        deleteEquipment,
+        addProductionPlan,
+        cancelProductionPlan,
+        deleteProductionPlan,
+        updateLote,
+        deleteLote,
+        addVenta,
+        updateVentaStatus,
+        editVentaPayment,
+        deleteVenta,
+        addCliente,
+        updateCliente,
+        deleteCliente,
+        updateConfig,
+        resetToDefaults,
+        exportDatabaseJson,
+        importDatabaseJson,
+        adminAuthModalOpen,
+        adminAuthDescription,
+        closeAdminAuthModal,
+        recoveryEmailNotification,
+        sendRecoveryEmail,
+        dismissRecoveryNotification,
+        assignedRecoveryPin,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp debe ser usado dentro de un AppProvider');
+  }
+  return context;
+};
+,
+      tasaCambioBsUSD: 0,
+      claveAdmin: config.claveAdmin,
+      avatarUrl: '',
+    });
+    setInsumos([]);
+    setRecetas([]);
+    setLotes([]);
     setProductionRecords([]);
     setExpenses([]);
     setPayments([]);
     setEquipment([]);
     setProductionPlans([]);
-    setVentas(initialVentas);
-    setClientes(initialClientes);
+    setVentas([]);
+    setClientes([]);
     setPurchases([]);
     setSuppliers([]);
     setInventoryMovements([]);
-    setSelectedLoteId('lote-1');
+    setSelectedLoteId(null);
+    setActiveNavTab('ajustes');
+    setIsDarkMode(false);
+    setIsAdminUnlocked(false);
   };
 
   const exportDatabaseJson = (): string => {
