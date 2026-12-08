@@ -917,7 +917,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                   {venta.unidadesPagadas}
                                 </td>
                                 <td className="py-3 px-3 text-right font-mono font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                                  {formatMoney(saleTotalUsd(venta), '
+                                  {formatMoney(saleTotalUsd(venta), '$')}
                                 </td>
                                 <td className="py-3 px-3 text-[#5C3D2E] dark:text-[#C5A898]">
                                   {venta.metodoPago}
