@@ -1559,24 +1559,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const importDatabaseJson = (jsonString: string): boolean => {
     try {
       const parsed = JSON.parse(jsonString);
-      if (parsed.insumos && parsed.recetas && parsed.lotes) {
-        if (parsed.config) setConfig(parsed.config);
-        if (parsed.insumos) setInsumos(parsed.insumos);
-        if (parsed.recetas) setRecetas(parsed.recetas);
-        if (parsed.lotes) setLotes(parsed.lotes);
-        setProductionRecords(Array.isArray(parsed.productionRecords) ? parsed.productionRecords : []);
-        setExpenses(Array.isArray(parsed.expenses) ? parsed.expenses : []);
-        setPayments(Array.isArray(parsed.payments) ? parsed.payments : []);
-        setEquipment(Array.isArray(parsed.equipment) ? parsed.equipment : []);
-        setProductionPlans(Array.isArray(parsed.productionPlans) ? parsed.productionPlans : []);
-        setVentas(Array.isArray(parsed.ventas) ? parsed.ventas : []);
-        setClientes(Array.isArray(parsed.clientes) ? parsed.clientes : []);
-        setPurchases(Array.isArray(parsed.purchases) ? parsed.purchases : []);
-        setSuppliers(Array.isArray(parsed.suppliers) ? parsed.suppliers : []);
-        setInventoryMovements(Array.isArray(parsed.inventoryMovements) ? parsed.inventoryMovements : []);
-        return true;
-      }
-      return false;
+      const isRecordArray = (value: unknown): boolean =>
+        Array.isArray(value) && value.every((record) =>
+          record !== null && typeof record === 'object' && !Array.isArray(record) &&
+          typeof (record as { id?: unknown }).id === 'string' && Boolean((record as { id: string }).id.trim())
+        );
+      const requiredCollections = ['insumos', 'recetas', 'lotes'];
+      const optionalCollections = [
+        'productionRecords', 'expenses', 'payments', 'equipment', 'productionPlans',
+        'ventas', 'clientes', 'purchases', 'suppliers', 'inventoryMovements',
+      ];
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      if (!requiredCollections.every((key) => isRecordArray(parsed[key]))) return false;
+      if (!optionalCollections.every((key) => parsed[key] === undefined || isRecordArray(parsed[key]))) return false;
+      if (parsed.config !== undefined && (!parsed.config || typeof parsed.config !== 'object' || Array.isArray(parsed.config))) return false;
+
+      if (parsed.config) setConfig(parsed.config);
+      setInsumos(parsed.insumos);
+      setRecetas(parsed.recetas);
+      setLotes(parsed.lotes);
+      setProductionRecords(parsed.productionRecords ?? []);
+      setExpenses(parsed.expenses ?? []);
+      setPayments(parsed.payments ?? []);
+      setEquipment(parsed.equipment ?? []);
+      setProductionPlans(parsed.productionPlans ?? []);
+      setVentas(parsed.ventas ?? []);
+      setClientes(parsed.clientes ?? []);
+      setPurchases(parsed.purchases ?? []);
+      setSuppliers(parsed.suppliers ?? []);
+      setInventoryMovements(parsed.inventoryMovements ?? []);
+      return true;
     } catch {
       return false;
     }
