@@ -126,7 +126,7 @@ export const ClientesView: React.FC<ClientesViewProps> = ({
               {filterDebtOnly ? '● Solo con deuda' : 'Todos los clientes'}
             </button>
             <span className="font-mono text-[11px] text-[#8C6D58]">
-              Deuda: <strong className="text-red-600">{formatMoney(totalDeudaGeneral, '</strong>
+              Deuda: <strong className="text-red-600">{formatMoney(totalDeudaGeneral, '$')}</strong>
             </span>
           </div>
         </div>
