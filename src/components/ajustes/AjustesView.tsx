@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Settings,
@@ -53,15 +53,26 @@ export const AjustesView: React.FC<AjustesViewProps> = ({ onOpenExportClone }) =
   // Estados de los campos de Ajustes
   const [nombreNegocio, setNombreNegocio] = useState(config.nombreNegocio);
   const [nombreUsuario, setNombreUsuario] = useState(config.nombreUsuario);
-  const [emailAdmin, setEmailAdmin] = useState(config.emailAdmin || 'thewest201013@gmail.com');
+  const [emailAdmin, setEmailAdmin] = useState(config.emailAdmin);
   const [avatarUrl, setAvatarUrl] = useState(
-    config.avatarUrl || '/src/assets/images/avatar_yulihanny_1792170727263.jpg'
+    config.avatarUrl
   );
   const [monedaPrincipal, setMonedaPrincipal] = useState<'Bs' | '$'>(config.monedaPrincipal);
   const [tasaCambio, setTasaCambio] = useState<number>(config.tasaCambioBsUSD);
   const [nuevaClaveAdmin, setNuevaClaveAdmin] = useState(config.claveAdmin);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [backupNotice, setBackupNotice] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
+
+  // Mantener el formulario sincronizado cuando se vacía o restaura la configuración.
+  useEffect(() => {
+    setNombreNegocio(config.nombreNegocio);
+    setNombreUsuario(config.nombreUsuario);
+    setEmailAdmin(config.emailAdmin);
+    setAvatarUrl(config.avatarUrl);
+    setMonedaPrincipal(config.monedaPrincipal);
+    setTasaCambio(config.tasaCambioBsUSD);
+    setNuevaClaveAdmin(config.claveAdmin);
+  }, [config]);
 
   // Avatares predefinidos
   const avatarPresets = [
@@ -483,15 +494,15 @@ export const AjustesView: React.FC<AjustesViewProps> = ({ onOpenExportClone }) =
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm('¿Restablecer los datos a los valores de fábrica? Se perderán los cambios locales.')) {
+                  if (confirm('¿Vaciar todos los datos del negocio? Se eliminarán insumos, recetas, clientes, compras, producción, ventas, pagos, pedidos, gastos, equipos y configuraciones. Se conservará únicamente el PIN administrador. Esta acción no se puede deshacer.')) {
                     resetToDefaults();
-                    alert('Datos restablecidos a los valores iniciales.');
+                    alert('Datos del negocio eliminados. Se conservó el PIN administrador. Completa los ajustes para comenzar.');
                   }
                 }}
                 className="flex items-center gap-1.5 py-2 px-3.5 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl text-xs font-semibold transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Reiniciar Demo</span>
+                <span>Vaciar datos del negocio</span>
               </button>
             </div>
           </div>
