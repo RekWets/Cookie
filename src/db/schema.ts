@@ -21,6 +21,7 @@ export const COOKIE_STORES = {
   sales: 'sales',
   payments: 'payments',
   expenses: 'expenses',
+  equipment: 'equipment',
   exchangeRates: 'exchangeRates',
   activities: 'activities',
   syncOperations: 'syncOperations',
@@ -65,6 +66,8 @@ export interface MoneySnapshot {
  * Para tres tortas se crean tres registros, aunque compartan receta y fecha.
  */
 export interface ProductionRecord extends IdentifiedRecord {
+  /** Lote que agrupa las unidades producidas en una misma elaboración. */
+  batchId: string;
   recipeId: string;
   productName: string;
   quantity: 1;
@@ -81,7 +84,9 @@ export interface ProductionRecord extends IdentifiedRecord {
     totalCostUsd: number;
   }>;
   totalCostUsd: number;
-  status: 'available' | 'sold' | 'wasted';
+  salePriceUsd: number;
+  status: 'available' | 'reserved' | 'sold' | 'wasted';
+  wasteReason?: string;
 }
 
 /**
@@ -105,8 +110,62 @@ export interface InventoryMovement extends IdentifiedRecord {
   occurredAt: string;
 }
 
+export interface PaymentRecord extends IdentifiedRecord {
+  saleId: string;
+  customerId: string;
+  customerNameSnapshot: string;
+  productUnitIds: string[];
+  unitCount: number;
+  currency: 'USD' | 'VES';
+  amountOriginal: number;
+  exchangeRate: number;
+  amountUsd: number;
+  amountBs: number;
+  method: string;
+  reference: string;
+  paidAt: string;
+  notes?: string;
+}
+
+export interface ExpenseRecord extends IdentifiedRecord {
+  batchId: string;
+  batchNameSnapshot: string;
+  category: 'Gas' | 'Agua' | 'Electricidad' | 'Empaque' | 'Transporte' | 'Otro';
+  description: string;
+  currency: 'USD' | 'VES';
+  amountOriginal: number;
+  exchangeRate: number;
+  amountUsd: number;
+  amountBs: number;
+  occurredAt: string;
+  notes?: string;
+}
+
+export interface EquipmentRecord extends IdentifiedRecord {
+  name: string;
+  category: string;
+  quantity: number;
+  condition: 'Nuevo' | 'Bueno' | 'Requiere mantenimiento' | 'Fuera de servicio';
+  availability: 'Disponible' | 'En uso' | 'Prestado' | 'Fuera de servicio';
+  location?: string;
+  notes?: string;
+}
+
+export interface ProductionPlan extends IdentifiedRecord {
+  recipeId: string;
+  recipeNameSnapshot: string;
+  plannedUnits: number;
+  plannedFor: string;
+  customerId: string | null;
+  customerNameSnapshot: string | null;
+  notes?: string;
+  status: 'planned' | 'cancelled';
+}
+
 export interface PurchaseRecord extends IdentifiedRecord {
   supplierId: string | null;
+  /** Nombre preservado para consultar el historial aunque el proveedor sea eliminado. */
+  supplierNameSnapshot?: string | null;
   purchasedAt: string;
   currency: 'USD' | 'VES';
   exchangeRate: number;
@@ -114,6 +173,8 @@ export interface PurchaseRecord extends IdentifiedRecord {
   totalBs: number;
   lines: Array<{
     articleId: string;
+    /** Nombre histórico del insumo, independiente del catálogo actual. */
+    articleNameSnapshot?: string;
     quantity: number;
     unit: string;
     unitPriceUsd: number;

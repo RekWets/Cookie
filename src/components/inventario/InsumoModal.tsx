@@ -170,6 +170,10 @@ export const InsumoModal: React.FC<InsumoModalProps> = ({
       alert('La cantidad total del insumo debe ser mayor a cero');
       return;
     }
+    if (!insumoToEdit && (!Number.isFinite(config.tasaCambioBsUSD) || config.tasaCambioBsUSD <= 0)) {
+      alert('Configura una tasa de cambio válida antes de registrar el stock inicial.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       if (insumoToEdit) {

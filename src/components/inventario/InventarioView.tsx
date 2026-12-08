@@ -60,10 +60,11 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
 
   const filteredPurchases = useMemo(() => {
     const term = purchaseHistorySearch.trim().toLocaleLowerCase();
-    if (!term) return purchases;
-    return purchases.filter((purchase) => {
-      const supplierName = suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? '';
-      const articleNames = purchase.lines.map((line) => insumos.find((item) => item.id === line.articleId)?.nombre ?? '').join(' ');
+    const ordered = [...purchases].sort((a, b) => new Date(b.purchasedAt).getTime() - new Date(a.purchasedAt).getTime());
+    if (!term) return ordered;
+    return ordered.filter((purchase) => {
+      const supplierName = suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? purchase.supplierNameSnapshot ?? '';
+      const articleNames = purchase.lines.map((line) => insumos.find((item) => item.id === line.articleId)?.nombre ?? line.articleNameSnapshot ?? '').join(' ');
       return supplierName.toLocaleLowerCase().includes(term) || articleNames.toLocaleLowerCase().includes(term);
     });
   }, [purchases, suppliers, insumos, purchaseHistorySearch]);
@@ -90,6 +91,10 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
   const handleRestockSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!restockModalItem) return;
+    if (!Number.isFinite(config.tasaCambioBsUSD) || config.tasaCambioBsUSD <= 0) {
+      window.alert('Configura una tasa de cambio válida antes de registrar el reabastecimiento.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       restockInsumo(restockModalItem.id, restockAmount, restockCost, restockCurrency);
@@ -364,7 +369,8 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                           onClick={() => {
                             executeWithAdminAuth(() => {
                               if (confirm(`¿Eliminar el insumo "${item.nombre}"?`)) {
-                                deleteInsumo(item.id);
+                                const result = deleteInsumo(item.id);
+                                if (!result.success) alert(result.error || 'No se pudo eliminar el insumo.');
                               }
                             }, `eliminar el insumo "${item.nombre}"`);
                           }}
@@ -417,8 +423,8 @@ export const InventarioView: React.FC<InventarioViewProps> = ({
                 return (
                   <tr key={`${purchase.id}-${line.articleId}-${index}`} className="text-[#5C3D2E] dark:text-[#D7C5B8]">
                     <td className="py-3 px-4 whitespace-nowrap">{new Date(purchase.purchasedAt).toLocaleString('es-VE')}</td>
-                    <td className="py-3 px-3">{purchase.supplierId ? (suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? 'Proveedor eliminado') : 'Sin proveedor'}</td>
-                    <td className="py-3 px-3 font-medium">{article?.nombre ?? 'Insumo eliminado'}</td>
+                    <td className="py-3 px-3">{purchase.supplierId ? (suppliers.find((supplier) => supplier.id === purchase.supplierId)?.name ?? purchase.supplierNameSnapshot ?? 'Proveedor eliminado') : 'Sin proveedor'}</td>
+                    <td className="py-3 px-3 font-medium">{article?.nombre ?? line.articleNameSnapshot ?? 'Insumo eliminado'}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.quantity} {line.unit}</td>
                     <td className="py-3 px-3 text-right font-mono">{line.lineTotalUsd.toFixed(2)} $</td>
                     <td className="py-3 px-3 text-right font-mono">{line.lineTotalBs.toFixed(2)} Bs</td>

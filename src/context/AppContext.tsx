@@ -10,7 +10,7 @@ import {
   VentaStatus,
   MetodoPago,
 } from '../types';
-import type { InventoryMovement, PurchaseRecord, SupplierRecord } from '../db/schema';
+import type { EquipmentRecord, ExpenseRecord, InventoryMovement, PaymentRecord, ProductionPlan, ProductionRecord, PurchaseRecord, SupplierRecord } from '../db/schema';
 import {
   initialConfig,
   initialInsumos,
@@ -19,7 +19,7 @@ import {
   initialLotes,
   initialVentas,
 } from '../data/initialData';
-import { convertUnit } from '../utils/units';
+import { convertUnit, isWeightUnit, isVolumeUnit } from '../utils/units';
 import { COOKIE_STORES } from '../db/schema';
 import { getAllRecords, persistApplicationSnapshot } from '../db/database';
 import { migrateLegacyLocalStorage } from '../db/migrateLegacyLocalStorage';
@@ -30,12 +30,17 @@ interface AppContextType {
   insumos: Insumo[];
   recetas: Receta[];
   lotes: LoteProducto[];
+  productionRecords: ProductionRecord[];
+  expenses: ExpenseRecord[];
+  payments: PaymentRecord[];
+  equipment: EquipmentRecord[];
+  productionPlans: ProductionPlan[];
   ventas: Venta[];
   clientes: Cliente[];
   purchases: PurchaseRecord[];
   suppliers: SupplierRecord[];
   addSupplier: (supplier: Omit<SupplierRecord, 'id' | 'createdAt'>) => SupplierRecord;
-  addPurchase: (input: { supplierId: string | null; currency: 'USD' | 'VES'; lines: Array<{ articleId: string; quantity: number; totalCost: number }> }) => { success: boolean; error?: string };
+  addPurchase: (input: { supplierId: string | null; supplierNameSnapshot?: string | null; currency: 'USD' | 'VES'; purchasedAt?: string; lines: Array<{ articleId: string; quantity: number; totalCost: number }> }) => { success: boolean; error?: string };
   inventoryMovements: InventoryMovement[];
   adjustPhysicalStock: (articleId: string, countedRemaining: number, reason: string) => { success: boolean; error?: string };
   isAdminUnlocked: boolean;
@@ -61,7 +66,7 @@ interface AppContextType {
   // Operaciones Insumos
   addInsumo: (insumo: Omit<Insumo, 'id' | 'gastada' | 'restante' | 'status' | 'createdAt'>, purchaseCurrency?: 'USD' | 'VES') => void;
   updateInsumo: (insumo: Insumo) => void;
-  deleteInsumo: (id: string) => void;
+  deleteInsumo: (id: string) => { success: boolean; error?: string };
   restockInsumo: (id: string, additionalAmount: number, additionalCost: number, purchaseCurrency?: 'USD' | 'VES') => void;
 
   // Operaciones Recetas
@@ -74,26 +79,39 @@ interface AppContextType {
     recetaId: string,
     unidadesReales: number,
     escalaEtiqueta: string,
-    multiplicador: number
-  ) => { success: boolean; error?: string; lote?: LoteProducto };
+    multiplicador: number,
+    orderDetails?: { purpose: 'stock' | 'customer_order'; customerId?: string | null; customerName?: string | null; deliveryDate?: string | null }
+  ) => { success: boolean; error?: string; lote?: LoteProducto; records?: ProductionRecord[] };
+  markProductionRecordWasted: (id: string, reason: string) => { success: boolean; error?: string };
+  releaseProductionRecord: (id: string) => { success: boolean; error?: string };
+  addExpense: (input: Omit<ExpenseRecord, 'id' | 'createdAt' | 'updatedAt' | 'batchNameSnapshot' | 'amountUsd' | 'amountBs' | 'exchangeRate'>) => { success: boolean; error?: string };
+  deleteExpense: (id: string) => { success: boolean; error?: string };
+  addEquipment: (input: Omit<EquipmentRecord, 'id' | 'createdAt' | 'updatedAt'>) => { success: boolean; error?: string };
+  updateEquipment: (record: EquipmentRecord) => { success: boolean; error?: string };
+  deleteEquipment: (id: string) => { success: boolean; error?: string };
+  addProductionPlan: (input: { recipeId: string; plannedUnits: number; plannedFor: string; customerId?: string | null; customerName?: string | null; notes?: string }) => { success: boolean; error?: string };
+  cancelProductionPlan: (id: string) => { success: boolean; error?: string };
+  deleteProductionPlan: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Lotes
   updateLote: (lote: LoteProducto) => void;
-  deleteLote: (id: string) => void;
+  deleteLote: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Ventas
-  addVenta: (venta: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => void;
+  addVenta: (venta: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => { success: boolean; error?: string };
   updateVentaStatus: (ventaId: string, newStatus: VentaStatus, pagadasCount?: number) => void;
   editVentaPayment: (
     ventaId: string,
     updates: {
       unidadesPagadas: number;
+      paidProductUnitIds?: string[];
+      paymentCurrency?: 'USD' | 'VES';
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
     }
-  ) => void;
-  deleteVenta: (id: string) => void;
+  ) => { success: boolean; error?: string };
+  deleteVenta: (id: string) => { success: boolean; error?: string };
 
   // Operaciones Clientes
   addCliente: (cliente: Omit<Cliente, 'id' | 'totalComprado' | 'totalDeuda' | 'createdAt'>) => Cliente;
@@ -142,6 +160,10 @@ const STORAGE_KEYS = {
   VENTAS: 'dg_ventas_v1',
   CLIENTES: 'dg_clientes_v1',
   DARK_MODE: 'dg_dark_mode_v1',
+  EXPENSES: 'dg_expenses_v1',
+  EQUIPMENT: 'dg_equipment_v1',
+  PAYMENTS: 'dg_payments_v1',
+  PRODUCTION_PLANS: 'dg_production_plans_v1',
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -158,6 +180,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Lotes en Venta
   const [lotes, setLotes] = useState<LoteProducto[]>(() => readStoredValue(STORAGE_KEYS.LOTES, initialLotes));
+  const [productionRecords, setProductionRecords] = useState<ProductionRecord[]>(() => readStoredValue('dg_production_records_v1', []));
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => readStoredValue(STORAGE_KEYS.EXPENSES, []));
+  const [payments, setPayments] = useState<PaymentRecord[]>(() => readStoredValue(STORAGE_KEYS.PAYMENTS, []));
+  const [equipment, setEquipment] = useState<EquipmentRecord[]>(() => readStoredValue(STORAGE_KEYS.EQUIPMENT, []));
+  const [productionPlans, setProductionPlans] = useState<ProductionPlan[]>(() => readStoredValue(STORAGE_KEYS.PRODUCTION_PLANS, []));
 
   // Ventas
   const [ventas, setVentas] = useState<Venta[]>(() => readStoredValue(STORAGE_KEYS.VENTAS, initialVentas));
@@ -308,6 +335,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!storageReady) return;
     localStorage.setItem(STORAGE_KEYS.LOTES, JSON.stringify(lotes));
   }, [lotes]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem('dg_production_records_v1', JSON.stringify(productionRecords));
+  }, [storageReady, productionRecords]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+  }, [storageReady, expenses]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.PAYMENTS, JSON.stringify(payments));
+  }, [storageReady, payments]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.EQUIPMENT, JSON.stringify(equipment));
+  }, [storageReady, equipment]);
+
+  useEffect(() => {
+    if (!storageReady) return;
+    localStorage.setItem(STORAGE_KEYS.PRODUCTION_PLANS, JSON.stringify(productionPlans));
+  }, [storageReady, productionPlans]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -464,15 +516,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     quantity: number,
     totalCost: number,
     unit: Insumo['unidad'],
-    currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES'
+    currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES',
+    articleNameSnapshot = ''
   ): PurchaseRecord => {
-    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const exchangeRate = config.tasaCambioBsUSD;
+    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Configura una tasa de cambio válida antes de registrar la compra.');
     const totalUsd = currency === 'USD' ? totalCost : totalCost / exchangeRate;
     const totalBs = currency === 'VES' ? totalCost : totalCost * exchangeRate;
 
     return {
       id: `purchase-${crypto.randomUUID()}`,
       supplierId: null,
+      supplierNameSnapshot: insumo.proveedor?.trim() || null,
       purchasedAt: new Date().toISOString(),
       currency,
       exchangeRate,
@@ -480,6 +535,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       totalBs,
       lines: [{
         articleId,
+        articleNameSnapshot,
         quantity,
         unit,
         unitPriceUsd: quantity > 0 ? totalUsd / quantity : 0,
@@ -491,7 +547,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const convertPurchaseAmountToMainCurrency = (amount: number, currency: PurchaseRecord['currency']) => {
-    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 1;
+    const exchangeRate = config.tasaCambioBsUSD;
+    if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Configura una tasa de cambio válida antes de registrar la compra.');
     const mainCurrency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES';
     if (currency === mainCurrency) return amount;
     return mainCurrency === 'USD' ? amount / exchangeRate : amount * exchangeRate;
@@ -526,7 +583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setInsumos((prev) => [newInsumo, ...prev]);
     setPurchases((prev) => [
-      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency),
+      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency, newInsumo.nombre),
       ...prev,
     ]);
   };
@@ -554,8 +611,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const deleteInsumo = (id: string) => {
+  const deleteInsumo = (id: string): { success: boolean; error?: string } => {
+    const article = insumos.find((item) => item.id === id);
+    if (!article) return { success: false, error: 'El insumo ya no existe.' };
+    const dependentRecipe = recetas.find((recipe) => recipe.ingredientes.some((ingredient) => ingredient.insumoId === id));
+    if (dependentRecipe) return { success: false, error: `No se puede eliminar: la receta «${dependentRecipe.nombre}» todavía utiliza este insumo. Edita primero la receta.` };
+    // Se conservan compras y movimientos históricos mediante sus snapshots.
     setInsumos((prev) => prev.filter((item) => item.id !== id));
+    return { success: true };
   };
 
   const restockInsumo = (
@@ -570,7 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const currentItem = insumos.find((item) => item.id === id);
     if (!currentItem) return;
 
-    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency);
+    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency, currentItem.nombre);
     const purchaseCostInMainCurrency = convertPurchaseAmountToMainCurrency(additionalCost, purchaseCurrency);
     setPurchases((prev) => [purchase, ...prev]);
     setInsumos((prev) =>
@@ -613,10 +676,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addPurchase = (input: {
     supplierId: string | null;
+    supplierNameSnapshot?: string | null;
     currency: 'USD' | 'VES';
+    purchasedAt?: string;
     lines: Array<{ articleId: string; quantity: number; totalCost: number }>;
   }): { success: boolean; error?: string } => {
     if (!input.lines.length) return { success: false, error: 'Agrega al menos un insumo a la compra.' };
+    if (input.supplierId && !suppliers.some((supplier) => supplier.id === input.supplierId) && !input.supplierNameSnapshot) return { success: false, error: 'El proveedor seleccionado ya no existe.' };
+    const purchaseDate = input.purchasedAt ? new Date(input.purchasedAt) : new Date();
+    if (Number.isNaN(purchaseDate.getTime())) return { success: false, error: 'La fecha de compra no es válida.' };
     const validated = input.lines.map((line) => {
       const article = insumos.find((item) => item.id === line.articleId);
       if (!article) throw new Error('Uno de los insumos seleccionados ya no existe.');
@@ -638,13 +706,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const purchase: PurchaseRecord = {
       id: 'purchase-' + crypto.randomUUID(),
       supplierId: input.supplierId,
-      purchasedAt: new Date().toISOString(),
+      supplierNameSnapshot: input.supplierId ? input.supplierNameSnapshot ?? suppliers.find((supplier) => supplier.id === input.supplierId)?.name ?? null : null,
+      purchasedAt: purchaseDate.toISOString(),
       currency: input.currency,
       exchangeRate,
       totalUsd: lines.reduce((sum, line) => sum + line.totalUsd, 0),
       totalBs: lines.reduce((sum, line) => sum + line.totalBs, 0),
       lines: lines.map(({ article, quantity, totalUsd, totalBs, unitPriceUsd, unitPriceBs }) => ({
-        articleId: article.id, quantity, unit: article.unidad, unitPriceUsd, unitPriceBs,
+        articleId: article.id, articleNameSnapshot: article.nombre, quantity, unit: article.unidad, unitPriceUsd, unitPriceBs,
         lineTotalUsd: totalUsd, lineTotalBs: totalBs,
       })),
     };
@@ -697,7 +766,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Recetas CRUD
+  const isValidRecipe = (recipe: Pick<Receta, 'nombre' | 'porcionesBase' | 'precioSugeridoVenta' | 'ingredientes' | 'escalas' | 'precioSugeridoVentaUsd'>) => {
+    const scales = recipe.escalas ?? [];
+    if (!recipe.nombre.trim() || !Number.isFinite(recipe.porcionesBase) || recipe.porcionesBase <= 0 ||
+      !Number.isFinite(recipe.precioSugeridoVenta) || recipe.precioSugeridoVenta < 0 ||
+      (recipe.precioSugeridoVentaUsd !== undefined && (!Number.isFinite(recipe.precioSugeridoVentaUsd) || recipe.precioSugeridoVentaUsd < 0)) || recipe.ingredientes.length === 0 ||
+      scales.some((scale) => !scale.etiqueta.trim() || !Number.isFinite(scale.multiplicador) || scale.multiplicador <= 0) ||
+      new Set(scales.map((scale) => scale.multiplicador)).size !== scales.length) return false;
+    return recipe.ingredientes.every((ingredient) => {
+      const article = insumos.find((item) => item.id === ingredient.insumoId);
+      const compatible = article && (ingredient.unidad === article.unidad ||
+        (isWeightUnit(ingredient.unidad) && isWeightUnit(article.unidad)) ||
+        (isVolumeUnit(ingredient.unidad) && isVolumeUnit(article.unidad)));
+      return Boolean(compatible) && Number.isFinite(ingredient.cantidad) && ingredient.cantidad > 0;
+    });
+  };
+
   const addReceta = (newRecetaData: Omit<Receta, 'id' | 'createdAt'>) => {
+    if (!isValidRecipe(newRecetaData)) return;
     const newReceta: Receta = {
       ...newRecetaData,
       id: `rec-${Date.now()}`,
@@ -707,6 +793,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateReceta = (updated: Receta) => {
+    if (!isValidRecipe(updated)) return;
     setRecetas((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
   };
 
@@ -719,10 +806,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recetaId: string,
     unidadesReales: number,
     escalaEtiqueta: string,
-    multiplicador: number
+    multiplicador: number,
+    orderDetails?: { purpose: 'stock' | 'customer_order'; customerId?: string | null; customerName?: string | null; deliveryDate?: string | null }
   ) => {
     const receta = recetas.find((r) => r.id === recetaId);
     if (!receta) return { success: false, error: 'Receta no encontrada' };
+    if (!Number.isInteger(unidadesReales) || unidadesReales <= 0) return { success: false, error: 'La cantidad producida debe ser un número entero mayor que cero.' };
+    const purpose = orderDetails?.purpose ?? 'stock';
+    const selectedCustomer = orderDetails?.customerId ? clientes.find((customer) => customer.id === orderDetails.customerId) : null;
+    if (orderDetails?.customerId && !selectedCustomer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
+    const customerNameSnapshot = (orderDetails?.customerName || selectedCustomer?.nombre || '').trim();
+    if (purpose === 'customer_order' && !customerNameSnapshot) return { success: false, error: 'Indica el nombre del cliente para este encargo.' };
+    const matchingCustomer = selectedCustomer ?? clientes.find((customer) => customer.nombre.trim().toLocaleLowerCase() === customerNameSnapshot.toLocaleLowerCase()) ?? null;
+    const orderCustomerId = purpose === 'customer_order' ? matchingCustomer?.id ?? `cli-${crypto.randomUUID()}` : null;
+    if (purpose === 'customer_order' && !matchingCustomer) {
+      const newCustomer: Cliente = {
+        id: orderCustomerId!, nombre: customerNameSnapshot, telefono: '', referencia: 'Cliente registrado desde encargo',
+        totalComprado: 0, totalDeuda: 0, createdAt: new Date().toISOString(),
+      };
+      setClientes((previous) => [newCustomer, ...previous]);
+    }
+    const deliveryDate = orderDetails?.deliveryDate || null;
+    if (deliveryDate && Number.isNaN(new Date(deliveryDate).getTime())) return { success: false, error: 'La fecha de entrega no es válida.' };
+    if (!Number.isFinite(multiplicador) || multiplicador <= 0) return { success: false, error: 'El multiplicador de la receta no es válido.' };
+    if (!receta.ingredientes.length) return { success: false, error: 'La receta no tiene ingredientes configurados.' };
 
     // Validar existencias de insumos
     const faltantes: string[] = [];
@@ -732,13 +839,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     for (const ing of receta.ingredientes) {
       const insumo = insumos.find((i) => i.id === ing.insumoId);
       const cantidadNecesaria = ing.cantidad * multiplicador;
+      if (!Number.isFinite(cantidadNecesaria) || cantidadNecesaria <= 0) {
+        faltantes.push(`${ing.nombre} (cantidad de ingrediente no válida)`);
+        continue;
+      }
 
       if (!insumo) {
         faltantes.push(`${ing.nombre} (No existe en inventario)`);
         continue;
       }
 
-      // Convertir la cantidad requerida en la receta a la unidad base del insumo
+      // No se permite convertir entre dimensiones distintas (masa, volumen y unidades).
+      const unidadesCompatibles = ing.unidad === insumo.unidad ||
+        (isWeightUnit(ing.unidad) && isWeightUnit(insumo.unidad)) ||
+        (isVolumeUnit(ing.unidad) && isVolumeUnit(insumo.unidad));
+      if (!unidadesCompatibles) {
+        faltantes.push(`${ing.nombre} (unidad incompatible con el insumo del inventario)`);
+        continue;
+      }
+
+      // Convertir la cantidad requerida en la receta a la unidad del insumo.
       const cantidadEnUnidadInsumo = convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad);
 
       // Costo por unidad base de inventario
@@ -813,13 +933,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ];
     const mesCarpeta = meses[now.getMonth()];
 
-    const precioVenta = receta.precioSugeridoVenta;
+    const precioVentaUsd = receta.precioSugeridoVentaUsd ?? convertCurrency(receta.precioSugeridoVenta, config.monedaPrincipal, '$');
+    const precioVenta = config.monedaPrincipal === '$' ? precioVentaUsd : precioVentaUsd * config.tasaCambioBsUSD;
     const costoUnitario = unidadesReales > 0 ? costoTotalMateriales / unidadesReales : 0;
     const ingresoEsperado = unidadesReales * precioVenta;
     const gananciaEstimada = ingresoEsperado - costoTotalMateriales;
 
     const newLote: LoteProducto = {
-      id: `lote-${Date.now()}`,
+      id: `lote-${crypto.randomUUID()}`,
       recetaId: receta.id,
       nombre: receta.nombre,
       categoria: receta.categoria,
@@ -829,21 +950,189 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       mesCarpeta,
       unidadesProducidas: unidadesReales,
       unidadesVendidas: 0,
-      unidadesRestantes: unidadesReales,
+      unidadesRestantes: purpose === 'customer_order' ? 0 : unidadesReales,
+      unidadesReservadas: purpose === 'customer_order' ? unidadesReales : 0,
       precioVenta,
+      precioVentaUsd,
       costoTotalMateriales,
+      costoTotalMaterialesUsd: convertCurrency(costoTotalMateriales, config.monedaPrincipal, '$'),
       costoUnitario,
       gananciaEstimada,
-      status: 'En Venta',
+      status: purpose === 'customer_order' ? 'Reservadas' : 'En Venta',
       materialesGastados,
       escalaUsada: escalaEtiqueta,
     };
 
-    setLotes((prev) => [newLote, ...prev]);
-    setSelectedLoteId(newLote.id);
-    setActiveNavTab('ventas');
+    const unitCostUsd = convertCurrency(costoUnitario, config.monedaPrincipal, '$');
+    const records: ProductionRecord[] = Array.from({ length: unidadesReales }, () => ({
+      id: `product-${crypto.randomUUID()}`,
+      batchId: newLote.id,
+      recipeId: receta.id,
+      productName: receta.nombre,
+      quantity: 1,
+      purpose,
+      customerId: purpose === 'customer_order' ? orderCustomerId : null,
+      customerNameSnapshot: purpose === 'customer_order' ? customerNameSnapshot : null,
+      deliveryDate: purpose === 'customer_order' ? deliveryDate : null,
+      ingredientsSnapshot: materialesGastados.map((material) => {
+        const consumedQuantity = material.cantidadDeducidaInsumo ?? material.cantidadGastada;
+        const unitCostMain = consumedQuantity > 0 ? material.costo / consumedQuantity : 0;
+        const totalCostMain = material.costo / unidadesReales;
+        return {
+          articleId: material.insumoId,
+          articleName: material.nombre,
+          quantity: consumedQuantity / unidadesReales,
+          unit: material.unidadInsumo ?? material.unidad,
+          unitCostUsd: convertCurrency(unitCostMain, config.monedaPrincipal, '$'),
+          totalCostUsd: convertCurrency(totalCostMain, config.monedaPrincipal, '$'),
+        };
+      }),
+      totalCostUsd: unitCostUsd,
+      salePriceUsd: newLote.precioVentaUsd ?? 0,
+      status: purpose === 'customer_order' ? 'reserved' : 'available',
+      createdAt: now.toISOString(),
+    }));
 
-    return { success: true, lote: newLote };
+    setLotes((prev) => [newLote, ...prev]);
+    setProductionRecords((prev) => [...records, ...prev]);
+    setSelectedLoteId(newLote.id);
+    setActiveNavTab(purpose === 'customer_order' ? 'productos' : 'ventas');
+
+    return { success: true, lote: newLote, records };
+  };
+
+  const markProductionRecordWasted = (id: string, reason: string): { success: boolean; error?: string } => {
+    const record = productionRecords.find((item) => item.id === id);
+    if (!record) return { success: false, error: 'La unidad producida ya no existe.' };
+    if (record.status === 'sold' || record.status === 'wasted') return { success: false, error: 'Esta unidad ya fue vendida o marcada como merma.' };
+    if (!reason.trim()) return { success: false, error: 'Indica el motivo de la merma.' };
+    setProductionRecords((previous) => previous.map((item) => item.id === id
+      ? { ...item, status: 'wasted', wasteReason: reason.trim(), updatedAt: new Date().toISOString() }
+      : item
+    ));
+    setLotes((previous) => previous.map((lote) => {
+      if (lote.id !== record.batchId) return lote;
+      const unidadesRestantes = record.status === 'available' ? Math.max(0, lote.unidadesRestantes - 1) : lote.unidadesRestantes;
+      const unidadesReservadas = record.status === 'reserved' ? Math.max(0, (lote.unidadesReservadas ?? 0) - 1) : (lote.unidadesReservadas ?? 0);
+      const batchRecords = productionRecords.filter((item) => item.batchId === lote.id);
+      const allUnitsWasted = batchRecords.length > 0 && batchRecords.every((item) => item.status === 'wasted' || item.id === id);
+      const status = unidadesRestantes > 0 ? 'En Venta' : unidadesReservadas > 0 ? 'Reservadas' : lote.unidadesVendidas > 0 ? 'Vendidas' : allUnitsWasted ? 'Merma' : 'En proceso';
+      return { ...lote, unidadesRestantes, unidadesReservadas, status };
+    }));
+    return { success: true };
+  };
+
+  const releaseProductionRecord = (id: string): { success: boolean; error?: string } => {
+    const record = productionRecords.find((item) => item.id === id);
+    if (!record) return { success: false, error: 'La unidad producida ya no existe.' };
+    if (record.status !== 'reserved') return { success: false, error: 'Solo puedes liberar unidades reservadas para encargos.' };
+    setProductionRecords((previous) => previous.map((item) => item.id === id
+      ? { ...item, status: 'available', updatedAt: new Date().toISOString() }
+      : item
+    ));
+    setLotes((previous) => previous.map((lote) => lote.id === record.batchId ? {
+      ...lote,
+      unidadesRestantes: lote.unidadesRestantes + 1,
+      unidadesReservadas: Math.max(0, (lote.unidadesReservadas ?? 0) - 1),
+      status: 'En Venta',
+    } : lote));
+    return { success: true };
+  };
+
+  const addExpense = (input: Omit<ExpenseRecord, 'id' | 'createdAt' | 'updatedAt' | 'batchNameSnapshot' | 'amountUsd' | 'amountBs' | 'exchangeRate'>): { success: boolean; error?: string } => {
+    const batch = lotes.find((item) => item.id === input.batchId);
+    if (!batch) return { success: false, error: 'Selecciona un lote de producción válido para asignar este gasto.' };
+    if (!input.description.trim()) return { success: false, error: 'Describe el gasto.' };
+    if (!Number.isFinite(input.amountOriginal) || input.amountOriginal <= 0) return { success: false, error: 'El importe debe ser mayor que cero.' };
+    const exchangeRate = config.tasaCambioBsUSD > 0 ? config.tasaCambioBsUSD : 0;
+    if (exchangeRate <= 0) return { success: false, error: 'Configura una tasa de cambio válida antes de registrar el gasto.' };
+    const occurredDate = /^\d{4}-\d{2}-\d{2}$/.test(input.occurredAt) ? new Date(`${input.occurredAt}T12:00:00`) : new Date(input.occurredAt);
+    if (Number.isNaN(occurredDate.getTime())) return { success: false, error: 'La fecha del gasto no es válida.' };
+    const amountUsd = input.currency === 'USD' ? input.amountOriginal : input.amountOriginal / exchangeRate;
+    const amountBs = input.currency === 'VES' ? input.amountOriginal : input.amountOriginal * exchangeRate;
+    const record: ExpenseRecord = {
+      ...input,
+      id: `expense-${crypto.randomUUID()}`,
+      batchNameSnapshot: batch.nombre,
+      exchangeRate,
+      amountUsd,
+      amountBs,
+      occurredAt: occurredDate.toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    setExpenses((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const deleteExpense = (id: string): { success: boolean; error?: string } => {
+    if (!expenses.some((item) => item.id === id)) return { success: false, error: 'El gasto ya no existe.' };
+    setExpenses((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
+  };
+
+  const addEquipment = (input: Omit<EquipmentRecord, 'id' | 'createdAt' | 'updatedAt'>): { success: boolean; error?: string } => {
+    if (!input.name.trim()) return { success: false, error: 'Indica el nombre del utensilio o equipo.' };
+    if (!Number.isInteger(input.quantity) || input.quantity <= 0) return { success: false, error: 'La cantidad debe ser un número entero mayor que cero.' };
+    const record: EquipmentRecord = {
+      ...input,
+      name: input.name.trim(),
+      id: `equipment-${crypto.randomUUID()}`,
+      createdAt: new Date().toISOString(),
+    };
+    setEquipment((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const updateEquipment = (record: EquipmentRecord): { success: boolean; error?: string } => {
+    if (!equipment.some((item) => item.id === record.id)) return { success: false, error: 'El equipo ya no existe.' };
+    if (!record.name.trim() || !Number.isInteger(record.quantity) || record.quantity <= 0) return { success: false, error: 'Revisa el nombre y la cantidad del equipo.' };
+    setEquipment((previous) => previous.map((item) => item.id === record.id ? { ...record, name: record.name.trim(), updatedAt: new Date().toISOString() } : item));
+    return { success: true };
+  };
+
+  const deleteEquipment = (id: string): { success: boolean; error?: string } => {
+    if (!equipment.some((item) => item.id === id)) return { success: false, error: 'El equipo ya no existe.' };
+    setEquipment((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
+  };
+
+  const addProductionPlan = (input: { recipeId: string; plannedUnits: number; plannedFor: string; customerId?: string | null; customerName?: string | null; notes?: string }): { success: boolean; error?: string } => {
+    const recipe = recetas.find((item) => item.id === input.recipeId);
+    if (!recipe) return { success: false, error: 'Selecciona una receta válida para planificar.' };
+    if (!Number.isInteger(input.plannedUnits) || input.plannedUnits <= 0) return { success: false, error: 'La cantidad planificada debe ser un número entero mayor que cero.' };
+    const plannedDate = /^\d{4}-\d{2}-\d{2}$/.test(input.plannedFor) ? new Date(`${input.plannedFor}T12:00:00`) : new Date(input.plannedFor);
+    if (Number.isNaN(plannedDate.getTime())) return { success: false, error: 'La fecha planificada no es válida.' };
+    const customer = input.customerId ? clientes.find((item) => item.id === input.customerId) : null;
+    if (input.customerId && !customer) return { success: false, error: 'El cliente seleccionado ya no existe.' };
+    const record: ProductionPlan = {
+      id: `plan-${crypto.randomUUID()}`,
+      recipeId: recipe.id,
+      recipeNameSnapshot: recipe.nombre,
+      plannedUnits: input.plannedUnits,
+      plannedFor: plannedDate.toISOString(),
+      customerId: customer?.id ?? null,
+      customerNameSnapshot: (input.customerName || customer?.nombre || '').trim() || null,
+      notes: input.notes?.trim() || '',
+      status: 'planned',
+      createdAt: new Date().toISOString(),
+    };
+    // La planificación no descuenta inventario ni crea lotes o ventas.
+    setProductionPlans((previous) => [record, ...previous]);
+    return { success: true };
+  };
+
+  const cancelProductionPlan = (id: string): { success: boolean; error?: string } => {
+    const plan = productionPlans.find((item) => item.id === id);
+    if (!plan) return { success: false, error: 'La planificación ya no existe.' };
+    if (plan.status !== 'planned') return { success: false, error: 'Esta planificación ya fue cancelada.' };
+    setProductionPlans((previous) => previous.map((item) => item.id === id ? { ...item, status: 'cancelled', updatedAt: new Date().toISOString() } : item));
+    return { success: true };
+  };
+
+  const deleteProductionPlan = (id: string): { success: boolean; error?: string } => {
+    if (!productionPlans.some((item) => item.id === id)) return { success: false, error: 'La planificación ya no existe.' };
+    setProductionPlans((previous) => previous.filter((item) => item.id !== id));
+    return { success: true };
   };
 
   // Operaciones Lotes
@@ -851,12 +1140,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLotes((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
   };
 
-  const deleteLote = (id: string) => {
+  const deleteLote = (id: string): { success: boolean; error?: string } => {
+    if (!lotes.some((lote) => lote.id === id)) return { success: false, error: 'El lote ya no existe.' };
+    if (productionRecords.some((record) => record.batchId === id)) return { success: false, error: 'No se puede eliminar un lote que conserva unidades individuales. Registra las ventas o mermas para conservar su trazabilidad.' };
+    if (expenses.some((expense) => expense.batchId === id)) return { success: false, error: 'No se puede eliminar un lote que tiene gastos asignados; conserva la trazabilidad de sus costos.' };
+    if (ventas.some((sale) => sale.loteId === id)) return { success: false, error: 'No se puede eliminar un lote con ventas registradas; conserva el historial y corrige la venta si es necesario.' };
     setLotes((prev) => prev.filter((l) => l.id !== id));
-    setVentas((prev) => prev.filter((v) => v.loteId !== id));
-    if (selectedLoteId === id) {
-      setSelectedLoteId(null);
-    }
+    if (selectedLoteId === id) setSelectedLoteId(null);
+    return { success: true };
   };
 
   // Operaciones Clientes
@@ -883,29 +1174,101 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   // Operaciones Ventas
-  const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>) => {
+  const addVenta = (newVentaData: Omit<Venta, 'id' | 'fecha' | 'fechaTexto'>): { success: boolean; error?: string } => {
+    if (!Number.isInteger(newVentaData.cantidadComprada) || newVentaData.cantidadComprada <= 0) return { success: false, error: 'La cantidad vendida debe ser un número entero mayor que cero.' };
+    if (!Number.isInteger(newVentaData.unidadesPagadas) || newVentaData.unidadesPagadas < 0 || newVentaData.unidadesPagadas > newVentaData.cantidadComprada) return { success: false, error: 'La cantidad pagada debe corresponder a unidades completas de la venta.' };
+    const batchHasUnitRecords = productionRecords.some((record) => record.batchId === newVentaData.loteId);
+    const availableUnitRecords = productionRecords
+      .filter((record) => record.batchId === newVentaData.loteId && record.status === 'available')
+      .sort((a, b) => new Date(a.createdAt || '').getTime() - new Date(b.createdAt || '').getTime());
+    let selectedUnitIds: string[] = [];
+    if (batchHasUnitRecords) {
+      const requestedIds = newVentaData.productUnitIds;
+      const selectedRecords = requestedIds
+        ? requestedIds.map((id) => availableUnitRecords.find((record) => record.id === id)).filter((record): record is ProductionRecord => Boolean(record))
+        : availableUnitRecords.slice(0, newVentaData.cantidadComprada);
+      if (selectedRecords.length !== newVentaData.cantidadComprada || (requestedIds && (requestedIds.length !== newVentaData.cantidadComprada || new Set(requestedIds).size !== requestedIds.length))) {
+        return { success: false, error: 'No hay suficientes unidades individuales disponibles para completar esta venta.' };
+      }
+      const assignedToAnotherCustomer = selectedRecords.find((record) => record.purpose === 'customer_order' && (
+        record.customerId ? record.customerId !== newVentaData.clienteId :
+          (record.customerNameSnapshot || '').trim().toLocaleLowerCase() !== newVentaData.clienteNombre.trim().toLocaleLowerCase()
+      ));
+      if (assignedToAnotherCustomer) return { success: false, error: `La unidad ${assignedToAnotherCustomer.id.slice(-8)} está asignada al encargo de ${assignedToAnotherCustomer.customerNameSnapshot}.` };
+      selectedUnitIds = selectedRecords.map((record) => record.id);
+      const paidIds = newVentaData.paidProductUnitIds ?? [];
+      if (paidIds.length !== newVentaData.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !selectedUnitIds.includes(id))) {
+        return { success: false, error: 'Selecciona exactamente qué unidades de esta venta quedan pagadas.' };
+      }
+    }
     const now = new Date();
     const fechaTexto = `${now.toLocaleDateString('es-VE')} - ${now.toLocaleTimeString('es-VE', {
       hour: '2-digit',
       minute: '2-digit',
     })}`;
 
+    const exchangeRateAtPayment = config.tasaCambioBsUSD;
+    if (newVentaData.unidadesPagadas > 0 && newVentaData.metodoPago === 'Ninguno') return { success: false, error: 'Selecciona un método de pago si vas a registrar unidades pagadas.' };
+    if (newVentaData.unidadesPagadas > 0 && (!Number.isFinite(exchangeRateAtPayment) || exchangeRateAtPayment <= 0)) {
+      return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
+    }
+    const saleBatch = lotes.find((batch) => batch.id === newVentaData.loteId);
+    if (!saleBatch?.precioVentaUsd && config.monedaPrincipal !== '$' && (!Number.isFinite(exchangeRateAtPayment) || exchangeRateAtPayment <= 0)) {
+      return { success: false, error: 'Configura una tasa de cambio válida para convertir el precio histórico a USD.' };
+    }
+    const priceUsd = saleBatch?.precioVentaUsd ?? (config.monedaPrincipal === '$' ? newVentaData.precioUnitario : newVentaData.precioUnitario / Math.max(exchangeRateAtPayment, 0.000001));
+    const totalUsd = priceUsd * newVentaData.cantidadComprada;
+    const paymentCurrency = newVentaData.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
     const newVenta: Venta = {
       ...newVentaData,
-      id: `ven-${Date.now()}`,
+      precioUnitarioUsd: priceUsd,
+      montoTotalUsd: totalUsd,
+      montoPagadoUsd: priceUsd * newVentaData.unidadesPagadas,
+      montoPendienteUsd: priceUsd * (newVentaData.cantidadComprada - newVentaData.unidadesPagadas),
+      paymentCurrency,
+      productUnitIds: selectedUnitIds,
+      paidProductUnitIds: newVentaData.paidProductUnitIds ?? [],
+      id: `ven-${crypto.randomUUID()}`,
       fecha: now.toISOString(),
       fechaTexto,
     };
 
     setVentas((prev) => [newVenta, ...prev]);
+    if (newVentaData.unidadesPagadas > 0) {
+      const amountUsd = priceUsd * newVentaData.unidadesPagadas;
+      const paymentRecord: PaymentRecord = {
+        id: `payment-${crypto.randomUUID()}`,
+        saleId: newVenta.id,
+        customerId: newVenta.clienteId,
+        customerNameSnapshot: newVenta.clienteNombre,
+        productUnitIds: newVenta.paidProductUnitIds ?? [],
+        unitCount: newVentaData.unidadesPagadas,
+        currency: paymentCurrency,
+        amountOriginal: paymentCurrency === 'USD' ? amountUsd : amountUsd * exchangeRateAtPayment,
+        exchangeRate: exchangeRateAtPayment,
+        amountUsd,
+        amountBs: amountUsd * exchangeRateAtPayment,
+        method: newVentaData.metodoPago || 'Efectivo',
+        reference: newVentaData.referenciaPago || '',
+        paidAt: now.toISOString(),
+        createdAt: now.toISOString(),
+      };
+      setPayments((previous) => [paymentRecord, ...previous]);
+    }
+    if (selectedUnitIds.length > 0) {
+      setProductionRecords((previous) => previous.map((record) => selectedUnitIds.includes(record.id)
+        ? { ...record, status: 'sold', updatedAt: now.toISOString() }
+        : record
+      ));
+    }
 
     // Actualizar unidades vendidas y restantes del lote
     setLotes((prevLotes) =>
       prevLotes.map((lote) => {
         if (lote.id !== newVentaData.loteId) return lote;
         const newVendidas = lote.unidadesVendidas + newVentaData.cantidadComprada;
-        const newRestantes = Math.max(0, lote.unidadesProducidas - newVendidas);
-        const newStatus = newRestantes === 0 ? 'Vendidas' : 'En Venta';
+        const newRestantes = Math.max(0, lote.unidadesRestantes - newVentaData.cantidadComprada);
+        const newStatus = newRestantes > 0 ? 'En Venta' : (lote.unidadesReservadas ?? 0) > 0 ? 'Reservadas' : 'Vendidas';
         return {
           ...lote,
           unidadesVendidas: newVendidas,
@@ -925,9 +1288,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...cli,
           totalComprado: newComprado,
           totalDeuda: Math.max(0, newDeuda),
+          totalCompradoUsd: (cli.totalCompradoUsd ?? (config.monedaPrincipal === '$' ? cli.totalComprado : cli.totalComprado / Math.max(config.tasaCambioBsUSD, 0.000001))) + totalUsd,
+          totalDeudaUsd: Math.max(0, (cli.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? cli.totalDeuda : cli.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + (newVenta.montoPendienteUsd ?? 0)),
         };
       })
     );
+    return { success: true };
   };
 
   const updateVentaStatus = (ventaId: string, newStatus: VentaStatus, pagadasCount?: number) => {
@@ -947,6 +1313,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const unidadesSinPagar = Math.max(0, totalUnidades - unidadesPagadas);
         const montoPagado = unidadesPagadas * v.precioUnitario;
         const montoPendiente = unidadesSinPagar * v.precioUnitario;
+        const productUnitIds = v.productUnitIds ?? [];
+        const paidProductUnitIds = productUnitIds.length > 0
+          ? newStatus === 'Pagado' ? productUnitIds
+            : newStatus === 'No Pagado' || newStatus === 'Sin pagar' ? []
+            : productUnitIds.slice(0, unidadesPagadas)
+          : (v.paidProductUnitIds ?? []);
 
         // Actualizar deuda en el cliente
         const diferenciaDeuda = montoPendiente - v.montoPendiente;
@@ -965,6 +1337,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...v,
           status: newStatus,
           unidadesPagadas,
+          paidProductUnitIds,
           unidadesSinPagar,
           montoPagado,
           montoPendiente,
@@ -977,76 +1350,127 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ventaId: string,
     updates: {
       unidadesPagadas: number;
+      paidProductUnitIds?: string[];
+      paymentCurrency?: 'USD' | 'VES';
       metodoPago?: MetodoPago;
       referenciaPago?: string;
       nota?: string;
     }
-  ) => {
-    setVentas((prevVentas) =>
-      prevVentas.map((v) => {
-        if (v.id !== ventaId) return v;
+  ): { success: boolean; error?: string } => {
+    const targetSale = ventas.find((sale) => sale.id === ventaId);
+    if (!targetSale) return { success: false, error: 'La venta no existe.' };
+    if (!Number.isInteger(updates.unidadesPagadas) || updates.unidadesPagadas < targetSale.unidadesPagadas || updates.unidadesPagadas > targetSale.cantidadComprada) return { success: false, error: 'El pago debe corresponder a unidades completas pendientes y no puede reducir cobros anteriores.' };
+    const productUnitIds = targetSale.productUnitIds ?? [];
+    const previouslyPaidIds = targetSale.paidProductUnitIds ?? [];
+    const paidIds = updates.paidProductUnitIds ?? previouslyPaidIds;
+    if (productUnitIds.length > 0 && (paidIds.length !== updates.unidadesPagadas || new Set(paidIds).size !== paidIds.length || paidIds.some((id) => !productUnitIds.includes(id)))) {
+      return { success: false, error: 'Selecciona las unidades completas que quedan pagadas.' };
+    }
+    if (productUnitIds.length > 0 && previouslyPaidIds.some((id) => !paidIds.includes(id))) {
+      return { success: false, error: 'No se pueden retirar unidades de un pago ya registrado. Registra un ajuste por separado si hubo un error.' };
+    }
+    if (productUnitIds.length === 0 && updates.unidadesPagadas < targetSale.unidadesPagadas) {
+      return { success: false, error: 'No se puede reducir el total de unidades ya cobradas.' };
+    }
+    const newPaidIds = productUnitIds.length > 0 ? paidIds.filter((id) => !previouslyPaidIds.includes(id)) : [];
+    const newlyPaidCount = productUnitIds.length > 0 ? newPaidIds.length : Math.max(0, updates.unidadesPagadas - targetSale.unidadesPagadas);
+    const paymentRate = config.tasaCambioBsUSD;
+    const effectivePaymentMethod = updates.metodoPago ?? targetSale.metodoPago;
+    if (newlyPaidCount > 0 && effectivePaymentMethod === 'Ninguno') return { success: false, error: 'Selecciona un método de pago para registrar el cobro.' };
+    if (newlyPaidCount > 0 && (!Number.isFinite(paymentRate) || paymentRate <= 0)) return { success: false, error: 'Configura una tasa de cambio válida para registrar el cobro.' };
+    const unitPriceUsd = targetSale.precioUnitarioUsd ?? (config.monedaPrincipal === '$' ? targetSale.precioUnitario : targetSale.precioUnitario / Math.max(paymentRate, 0.000001));
+    const paymentCurrency = updates.paymentCurrency ?? (config.monedaPrincipal === '$' ? 'USD' : 'VES');
+    if (newlyPaidCount > 0) {
+      const amountUsd = unitPriceUsd * newlyPaidCount;
+      const paymentRecord: PaymentRecord = {
+        id: `payment-${crypto.randomUUID()}`,
+        saleId: targetSale.id,
+        customerId: targetSale.clienteId,
+        customerNameSnapshot: targetSale.clienteNombre,
+        productUnitIds: newPaidIds,
+        unitCount: newlyPaidCount,
+        currency: paymentCurrency,
+        amountOriginal: paymentCurrency === 'USD' ? amountUsd : amountUsd * paymentRate,
+        exchangeRate: paymentRate,
+        amountUsd,
+        amountBs: amountUsd * paymentRate,
+        method: effectivePaymentMethod,
+        reference: updates.referenciaPago ?? targetSale.referenciaPago ?? '',
+        paidAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      setPayments((previous) => [paymentRecord, ...previous]);
+    }
+    const totalUnidades = targetSale.cantidadComprada;
+    const validPagadas = Math.max(0, Math.min(totalUnidades, updates.unidadesPagadas));
+    const validSinPagar = Math.max(0, totalUnidades - validPagadas);
+    const newMontoPagado = validPagadas * targetSale.precioUnitario;
+    const newMontoPendiente = validSinPagar * targetSale.precioUnitario;
+    const newMontoPagadoUsd = validPagadas * unitPriceUsd;
+    const newMontoPendienteUsd = validSinPagar * unitPriceUsd;
+    const newStatus: VentaStatus = validSinPagar === totalUnidades ? 'Sin pagar' : validSinPagar > 0 ? 'Debe' : 'Pagado';
+    const diferenciaDeuda = newMontoPendiente - targetSale.montoPendiente;
+    const oldPendingUsd = targetSale.montoPendienteUsd ?? Math.max(0, (targetSale.montoTotalUsd ?? unitPriceUsd * totalUnidades) - (targetSale.montoPagadoUsd ?? unitPriceUsd * targetSale.unidadesPagadas));
+    const diferenciaDeudaUsd = newMontoPendienteUsd - oldPendingUsd;
 
-        const totalUnidades = v.cantidadComprada;
-        const validPagadas = Math.max(0, Math.min(totalUnidades, updates.unidadesPagadas));
-        const validSinPagar = Math.max(0, totalUnidades - validPagadas);
-
-        const newMontoPagado = validPagadas * v.precioUnitario;
-        const newMontoPendiente = validSinPagar * v.precioUnitario;
-
-        let newStatus: VentaStatus = 'Pagado';
-        if (validSinPagar === totalUnidades) {
-          newStatus = 'Sin pagar';
-        } else if (validSinPagar > 0) {
-          newStatus = 'Debe';
+    setClientes((previous) => previous.map((customer) => customer.id === targetSale.clienteId
+      ? {
+          ...customer,
+          totalDeuda: Math.max(0, customer.totalDeuda + diferenciaDeuda),
+          totalDeudaUsd: Math.max(0, (customer.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? customer.totalDeuda : customer.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) + diferenciaDeudaUsd),
         }
+      : customer
+    ));
 
-        // Actualizar deuda del cliente en base a la diferencia
-        const diferenciaDeuda = newMontoPendiente - v.montoPendiente;
-        setClientes((prevCli) =>
-          prevCli.map((c) =>
-            c.id === v.clienteId
-              ? {
-                  ...c,
-                  totalDeuda: Math.max(0, c.totalDeuda + diferenciaDeuda),
-                }
-              : c
-          )
-        );
-
-        return {
-          ...v,
-          unidadesPagadas: validPagadas,
-          unidadesSinPagar: validSinPagar,
-          montoPagado: newMontoPagado,
-          montoPendiente: newMontoPendiente,
-          status: newStatus,
-          metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : v.metodoPago,
-          referenciaPago:
-            updates.referenciaPago !== undefined ? updates.referenciaPago : v.referenciaPago,
-          nota: updates.nota !== undefined ? updates.nota : v.nota,
-        };
-      })
-    );
+    setVentas((previous) => previous.map((sale) => sale.id === ventaId ? {
+      ...sale,
+      unidadesPagadas: validPagadas,
+      paidProductUnitIds: productUnitIds.length > 0 ? paidIds : (sale.paidProductUnitIds ?? []),
+      paymentCurrency: newlyPaidCount > 0 ? paymentCurrency : sale.paymentCurrency,
+      unidadesSinPagar: validSinPagar,
+      montoPagado: newMontoPagado,
+      montoPendiente: newMontoPendiente,
+      montoPagadoUsd: newMontoPagadoUsd,
+      montoPendienteUsd: newMontoPendienteUsd,
+      status: newStatus,
+      metodoPago: updates.metodoPago !== undefined ? updates.metodoPago : sale.metodoPago,
+      referenciaPago: updates.referenciaPago !== undefined ? updates.referenciaPago : sale.referenciaPago,
+      nota: updates.nota !== undefined ? updates.nota : sale.nota,
+    } : sale));
+    return { success: true };
   };
 
-  const deleteVenta = (id: string) => {
+  const deleteVenta = (id: string): { success: boolean; error?: string } => {
     const ventaToDelete = ventas.find((v) => v.id === id);
-    if (!ventaToDelete) return;
+    if (!ventaToDelete) return { success: false, error: 'La venta ya no existe.' };
+    if (payments.some((payment) => payment.saleId === id) || ventaToDelete.unidadesPagadas > 0) {
+      return { success: false, error: 'No se puede eliminar una venta con cobros registrados. Conserva el historial de pagos y registra una corrección por separado.' };
+    }
 
     // Restaurar unidades al lote
     setLotes((prevLotes) =>
       prevLotes.map((lote) => {
         if (lote.id !== ventaToDelete.loteId) return lote;
         const newVendidas = Math.max(0, lote.unidadesVendidas - ventaToDelete.cantidadComprada);
-        const newRestantes = lote.unidadesProducidas - newVendidas;
+        const newRestantes = Math.min(lote.unidadesProducidas - newVendidas - (lote.unidadesReservadas ?? 0), lote.unidadesRestantes + ventaToDelete.cantidadComprada);
+        const status = newRestantes > 0 ? 'En Venta' : (lote.unidadesReservadas ?? 0) > 0 ? 'Reservadas' : newVendidas > 0 ? 'Vendidas' : 'En proceso';
         return {
           ...lote,
           unidadesVendidas: newVendidas,
-          unidadesRestantes: newRestantes,
-          status: newRestantes > 0 ? 'En Venta' : 'Vendidas',
+          unidadesRestantes: Math.max(0, newRestantes),
+          status,
         };
       })
     );
+
+    // Restaurar las unidades individuales vinculadas a esta venta.
+    const soldUnitIds = ventaToDelete.productUnitIds ?? [];
+    if (soldUnitIds.length > 0) {
+      setProductionRecords((previous) => previous.map((record) => soldUnitIds.includes(record.id)
+        ? { ...record, status: 'available', updatedAt: new Date().toISOString() }
+        : record
+      ));
+    }
 
     // Ajustar cliente
     setClientes((prevCli) =>
@@ -1056,12 +1480,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ...c,
               totalComprado: Math.max(0, c.totalComprado - ventaToDelete.montoTotal),
               totalDeuda: Math.max(0, c.totalDeuda - ventaToDelete.montoPendiente),
+              totalCompradoUsd: Math.max(0, (c.totalCompradoUsd ?? (config.monedaPrincipal === '$' ? c.totalComprado : c.totalComprado / Math.max(config.tasaCambioBsUSD, 0.000001))) - (ventaToDelete.montoTotalUsd ?? (config.monedaPrincipal === '$' ? ventaToDelete.montoTotal : ventaToDelete.montoTotal / Math.max(config.tasaCambioBsUSD, 0.000001)))),
+              totalDeudaUsd: Math.max(0, (c.totalDeudaUsd ?? (config.monedaPrincipal === '$' ? c.totalDeuda : c.totalDeuda / Math.max(config.tasaCambioBsUSD, 0.000001))) - (ventaToDelete.montoPendienteUsd ?? (config.monedaPrincipal === '$' ? ventaToDelete.montoPendiente : ventaToDelete.montoPendiente / Math.max(config.tasaCambioBsUSD, 0.000001)))),
             }
           : c
       )
     );
 
     setVentas((prev) => prev.filter((v) => v.id !== id));
+    return { success: true };
   };
 
   // Configuraciones & Backup
@@ -1074,6 +1501,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setInsumos(initialInsumos);
     setRecetas(initialRecetas);
     setLotes(initialLotes);
+    setProductionRecords([]);
+    setExpenses([]);
+    setPayments([]);
+    setEquipment([]);
+    setProductionPlans([]);
     setVentas(initialVentas);
     setClientes(initialClientes);
     setPurchases([]);
@@ -1089,6 +1521,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       insumos,
       recetas,
       lotes,
+      productionRecords,
+      expenses,
+      payments,
+      equipment,
+      productionPlans,
       ventas,
       clientes,
       purchases,
@@ -1106,11 +1543,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (parsed.insumos) setInsumos(parsed.insumos);
         if (parsed.recetas) setRecetas(parsed.recetas);
         if (parsed.lotes) setLotes(parsed.lotes);
-        if (parsed.ventas) setVentas(parsed.ventas);
-        if (parsed.clientes) setClientes(parsed.clientes);
-        if (Array.isArray(parsed.purchases)) setPurchases(parsed.purchases);
-        if (Array.isArray(parsed.suppliers)) setSuppliers(parsed.suppliers);
-        if (Array.isArray(parsed.inventoryMovements)) setInventoryMovements(parsed.inventoryMovements);
+        setProductionRecords(Array.isArray(parsed.productionRecords) ? parsed.productionRecords : []);
+        setExpenses(Array.isArray(parsed.expenses) ? parsed.expenses : []);
+        setPayments(Array.isArray(parsed.payments) ? parsed.payments : []);
+        setEquipment(Array.isArray(parsed.equipment) ? parsed.equipment : []);
+        setProductionPlans(Array.isArray(parsed.productionPlans) ? parsed.productionPlans : []);
+        setVentas(Array.isArray(parsed.ventas) ? parsed.ventas : []);
+        setClientes(Array.isArray(parsed.clientes) ? parsed.clientes : []);
+        setPurchases(Array.isArray(parsed.purchases) ? parsed.purchases : []);
+        setSuppliers(Array.isArray(parsed.suppliers) ? parsed.suppliers : []);
+        setInventoryMovements(Array.isArray(parsed.inventoryMovements) ? parsed.inventoryMovements : []);
         return true;
       }
       return false;
@@ -1158,6 +1600,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         insumos,
         recetas,
         lotes,
+        productionRecords,
+        expenses,
+        payments,
+        equipment,
+        productionPlans,
         ventas,
         clientes,
         purchases,
@@ -1187,6 +1634,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateReceta,
         deleteReceta,
         elaborarReceta,
+        markProductionRecordWasted,
+        releaseProductionRecord,
+        addExpense,
+        deleteExpense,
+        addEquipment,
+        updateEquipment,
+        deleteEquipment,
+        addProductionPlan,
+        cancelProductionPlan,
+        deleteProductionPlan,
         updateLote,
         deleteLote,
         addVenta,

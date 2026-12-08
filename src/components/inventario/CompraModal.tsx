@@ -19,6 +19,7 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
   const [newSupplierName, setNewSupplierName] = useState('');
   const [newSupplierPhone, setNewSupplierPhone] = useState('');
   const [currency, setCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
+  const [purchaseDate, setPurchaseDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [lines, setLines] = useState<PurchaseLineDraft[]>([{ articleId: '', quantity: 1, totalCost: 0 }]);
   const [error, setError] = useState('');
 
@@ -45,15 +46,29 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
       setError('Las cantidades deben ser mayores que cero y los costos no pueden ser negativos.');
       return;
     }
+    if (new Set(validLines.map((line) => line.articleId)).size !== validLines.length) {
+      setError('Unifica las líneas repetidas del mismo insumo antes de registrar la compra.');
+      return;
+    }
+    if (!purchaseDate) {
+      setError('Indica la fecha en que se realizó la compra.');
+      return;
+    }
+    if (validLines.some((line) => !insumos.some((article) => article.id === line.articleId))) {
+      setError('Uno de los insumos seleccionados ya no está disponible. Actualiza la compra.');
+      return;
+    }
 
     executeWithAdminAuth(() => {
       try {
         let selectedSupplierId = supplierId || null;
+        let selectedSupplierName: string | null = null;
         if (newSupplierName.trim()) {
           const supplier = addSupplier({ name: newSupplierName, phone: newSupplierPhone, notes: '' });
           selectedSupplierId = supplier.id;
+          selectedSupplierName = supplier.name;
         }
-        const result = addPurchase({ supplierId: selectedSupplierId, currency, lines: validLines });
+        const result = addPurchase({ supplierId: selectedSupplierId, supplierNameSnapshot: selectedSupplierName, currency, purchasedAt: new Date(`${purchaseDate}T12:00:00`).toISOString(), lines: validLines });
         if (!result.success) {
           setError(result.error || 'No se pudo registrar la compra.');
           return;
@@ -62,6 +77,7 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
         setSupplierId('');
         setNewSupplierName('');
         setNewSupplierPhone('');
+        setPurchaseDate(new Date().toLocaleDateString('en-CA'));
         onClose();
       } catch (e) {
         setError(e instanceof Error ? e.message : 'No se pudo registrar la compra.');
@@ -84,7 +100,11 @@ export const CompraModal: React.FC<CompraModalProps> = ({ isOpen, onClose }) => 
         </div>
 
         <form onSubmit={submit} className="space-y-5 p-5">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Fecha de compra</label>
+              <input type="date" required value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]" />
+            </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Proveedor registrado</label>
               <select value={supplierId} onChange={(e) => { setSupplierId(e.target.value); setNewSupplierName(''); }} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">

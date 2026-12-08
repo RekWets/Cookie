@@ -37,6 +37,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
 }) => {
   const {
     lotes,
+    productionRecords,
     ventas,
     clientes,
     selectedLoteId,
@@ -57,7 +58,10 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const [clienteId, setClienteId] = useState<string>('');
   const [cantidadComprada, setCantidadComprada] = useState<number>(1);
   const [pagadas, setPagadas] = useState<number>(1);
+  const [selectedProductUnitIds, setSelectedProductUnitIds] = useState<string[]>([]);
+  const [paidProductUnitIds, setPaidProductUnitIds] = useState<string[]>([]);
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Efectivo');
+  const [paymentCurrency, setPaymentCurrency] = useState<'USD' | 'VES'>(config.monedaPrincipal === '$' ? 'USD' : 'VES');
   const [referenciaPago, setReferenciaPago] = useState<string>('');
   const [statusVenta, setStatusVenta] = useState<VentaStatus>('Pagado');
   const [tipoVenta, setTipoVenta] = useState<TipoVenta>('Para llevar');
@@ -78,20 +82,84 @@ export const VentasView: React.FC<VentasViewProps> = ({
     return lotes.find((l) => l.id === selectedLoteId) || lotes[0] || null;
   }, [lotes, selectedLoteId]);
 
+  const batchHasIndividualUnits = useMemo(
+    () => Boolean(currentLote && productionRecords.some((record) => record.batchId === currentLote.id)),
+    [currentLote, productionRecords]
+  );
+  const currentUnitPriceUsd = useMemo(() => {
+    if (!currentLote) return 0;
+    return currentLote.precioVentaUsd ?? (config.monedaPrincipal === '$' ? currentLote.precioVenta : currentLote.precioVenta / Math.max(config.tasaCambioBsUSD, 0.000001));
+  }, [currentLote, config.monedaPrincipal, config.tasaCambioBsUSD]);
+  const paymentAmountUsd = currentUnitPriceUsd * pagadas;
+  const paymentAmountOriginal = paymentCurrency === 'USD' ? paymentAmountUsd : paymentAmountUsd * config.tasaCambioBsUSD;
+
+  const availableUnitRecords = useMemo(() => productionRecords
+    .filter((record) => record.batchId === currentLote?.id && record.status === 'available')
+    .sort((a, b) => new Date(a.createdAt || '').getTime() - new Date(b.createdAt || '').getTime()),
+  [productionRecords, currentLote]);
+
+  React.useEffect(() => {
+    if (!currentLote || !batchHasIndividualUnits) {
+      setSelectedProductUnitIds([]);
+      setPaidProductUnitIds([]);
+      setCantidadComprada(1);
+      setPagadas(1);
+      setStatusVenta('Pagado');
+      return;
+    }
+    const initialIds = availableUnitRecords.slice(0, 1).map((record) => record.id);
+    setSelectedProductUnitIds(initialIds);
+    setPaidProductUnitIds(initialIds);
+    setCantidadComprada(initialIds.length);
+    setPagadas(initialIds.length);
+    setStatusVenta(initialIds.length ? 'Pagado' : 'Sin pagar');
+  }, [currentLote?.id, batchHasIndividualUnits, availableUnitRecords]);
+
+  const handleProductUnitToggle = (id: string, checked: boolean) => {
+    const selectedRecord = availableUnitRecords.find((record) => record.id === id);
+    if (checked && selectedRecord?.purpose === 'customer_order') {
+      if (selectedRecord.customerId) setClienteId(selectedRecord.customerId);
+      setTipoVenta('Encargo');
+    }
+    const nextSelected = checked ? [...selectedProductUnitIds, id] : selectedProductUnitIds.filter((item) => item !== id);
+    const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
+    setSelectedProductUnitIds(nextSelected);
+    setPaidProductUnitIds(nextPaid);
+    setCantidadComprada(nextSelected.length);
+    setPagadas(nextPaid.length);
+    if (nextPaid.length === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
+    setStatusVenta(nextPaid.length === nextSelected.length && nextSelected.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
+  };
+
+  const handlePaidUnitToggle = (id: string, checked: boolean) => {
+    const nextPaid = checked ? [...paidProductUnitIds, id] : paidProductUnitIds.filter((item) => item !== id);
+    setPaidProductUnitIds(nextPaid);
+    setPagadas(nextPaid.length);
+    if (nextPaid.length === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
+    setStatusVenta(nextPaid.length === selectedProductUnitIds.length && selectedProductUnitIds.length > 0 ? 'Pagado' : nextPaid.length === 0 ? 'Sin pagar' : 'Debe');
+  };
+
   // Ventas asociadas al lote seleccionado
   const loteVentas = useMemo(() => {
     if (!currentLote) return [];
     return ventas.filter((v) => v.loteId === currentLote.id);
   }, [ventas, currentLote]);
 
+  const toUsd = (amount: number) => config.monedaPrincipal === '$' ? amount : amount / Math.max(config.tasaCambioBsUSD, 0.000001);
+  const saleTotalUsd = (sale: Venta) => sale.montoTotalUsd ?? toUsd(sale.montoTotal);
+  const salePaidUsd = (sale: Venta) => sale.montoPagadoUsd ?? toUsd(sale.montoPagado);
+  const salePendingUsd = (sale: Venta) => sale.montoPendienteUsd ?? toUsd(sale.montoPendiente);
+
   // Totales dinámicos del lote
   const totalCancelado = useMemo(() => {
-    return loteVentas.reduce((sum, v) => sum + v.montoPagado, 0);
-  }, [loteVentas]);
+    return loteVentas.reduce((sum, v) => sum + salePaidUsd(v), 0);
+  }, [loteVentas, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   const totalPendiente = useMemo(() => {
-    return loteVentas.reduce((sum, v) => sum + v.montoPendiente, 0);
-  }, [loteVentas]);
+    return loteVentas.reduce((sum, v) => sum + salePendingUsd(v), 0);
+  }, [loteVentas, config.monedaPrincipal, config.tasaCambioBsUSD]);
 
   // Clientes options (defaulting to first client if not set)
   React.useEffect(() => {
@@ -104,6 +172,8 @@ export const VentasView: React.FC<VentasViewProps> = ({
   const handlePagadasChange = (val: number) => {
     const p = Math.max(0, Math.min(val, cantidadComprada));
     setPagadas(p);
+    if (p === 0) setMetodoPago('Ninguno');
+    else if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     if (p === cantidadComprada) {
       setStatusVenta('Pagado');
     } else if (p === 0) {
@@ -117,6 +187,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
     const c = Math.max(1, val);
     setCantidadComprada(c);
     setPagadas(c);
+    if (metodoPago === 'Ninguno') setMetodoPago('Efectivo');
     setStatusVenta('Pagado');
   };
 
@@ -128,6 +199,10 @@ export const VentasView: React.FC<VentasViewProps> = ({
 
     if (cantidadComprada <= 0) {
       setFormError('La cantidad comprada debe ser mayor a 0.');
+      return;
+    }
+    if (batchHasIndividualUnits && selectedProductUnitIds.length !== cantidadComprada) {
+      setFormError('Selecciona las unidades individuales que deseas vender.');
       return;
     }
     if (cantidadComprada > currentLote.unidadesRestantes) {
@@ -144,14 +219,18 @@ export const VentasView: React.FC<VentasViewProps> = ({
     }
 
     executeWithAdminAuth(() => {
-      const precioUnit = currentLote.precioVenta;
+      const precioUnit = currentLote.precioVentaUsd !== undefined
+        ? (config.monedaPrincipal === '$' ? currentLote.precioVentaUsd : currentLote.precioVentaUsd * config.tasaCambioBsUSD)
+        : currentLote.precioVenta;
       const montoTotal = cantidadComprada * precioUnit;
       const montoPagado = pagadas * precioUnit;
       const montoPendiente = (cantidadComprada - pagadas) * precioUnit;
       const unidadesSinPagar = cantidadComprada - pagadas;
 
-      addVenta({
+      const saleResult = addVenta({
         loteId: currentLote.id,
+        productUnitIds: batchHasIndividualUnits ? selectedProductUnitIds : undefined,
+        paidProductUnitIds: batchHasIndividualUnits ? paidProductUnitIds : undefined,
         productoNombre: currentLote.nombre,
         clienteId: selectedClient.id,
         clienteNombre: selectedClient.nombre,
@@ -163,15 +242,22 @@ export const VentasView: React.FC<VentasViewProps> = ({
         montoPagado,
         montoPendiente,
         metodoPago,
+        paymentCurrency,
         referenciaPago,
         tipo: tipoVenta,
         status: statusVenta,
         nota,
       });
+      if (!saleResult.success) {
+        setFormError(saleResult.error || 'No se pudo registrar la venta.');
+        return;
+      }
 
       // Reset form
       setCantidadComprada(1);
       setPagadas(1);
+      setSelectedProductUnitIds([]);
+      setPaidProductUnitIds([]);
       setNota('');
       setReferenciaPago('');
 
@@ -412,7 +498,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
                     <button
                       onClick={() => {
                         executeWithAdminAuth(() => {
-                          deleteLote(currentLote.id);
+                          const result = deleteLote(currentLote.id);
+                          if (!result.success) {
+                            window.alert(result.error || 'No se pudo eliminar el lote.');
+                            return;
+                          }
                           setConfirmDeleteLote(false);
                         }, `eliminar el lote "${currentLote.nombre}"`);
                       }}
@@ -467,7 +557,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
             {activeTab === 'clientes' && (
               <div className="space-y-6">
                 {/* 5 KPI Metric boxes from Screenshot 3 */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
                   <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F]">
                     <span className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282] block">
                       Precio Venta:
@@ -504,6 +594,11 @@ export const VentasView: React.FC<VentasViewProps> = ({
                     </span>
                   </div>
 
+                  <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F]">
+                    <span className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282] block">Reservadas:</span>
+                    <span className="font-mono text-base font-bold text-amber-700">{currentLote.unidadesReservadas ?? 0}</span>
+                  </div>
+
                   <div className="bg-[#EAE4DC] dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 dark:border-[#3E281F] col-span-2 sm:col-span-1">
                     <span className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282] block">
                       Restantes:
@@ -519,6 +614,12 @@ export const VentasView: React.FC<VentasViewProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {(currentLote.unidadesReservadas ?? 0) > 0 && (
+                  <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                    Este lote tiene {currentLote.unidadesReservadas} unidad(es) reservada(s) para encargos. Esas unidades no aparecen como disponibles para ventas generales.
+                  </div>
+                )}
 
                 {/* FORMULARIO DE INSERCIÓN DE VENTA (Screenshots 1 & 3) */}
                 <div className="bg-white dark:bg-[#1E1613] p-5 sm:p-6 rounded-2xl border border-[#3E2010]/15 dark:border-[#3D281E] shadow-xs">
@@ -562,35 +663,50 @@ export const VentasView: React.FC<VentasViewProps> = ({
                         </select>
                       </div>
 
-                      {/* Cantidad Comprada */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">
-                          Cantidad Comprada:
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={currentLote.unidadesRestantes || 1}
-                          value={cantidadComprada}
-                          onChange={(e) => handleCantidadChange(parseInt(e.target.value) || 1)}
-                          className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                        />
-                      </div>
+                      {/* Unidades a vender */}
+                      {batchHasIndividualUnits ? (
+                        <div className="space-y-1 sm:col-span-2">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Selecciona las unidades individuales que se venden:</label>
+                          <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
+                            {availableUnitRecords.length === 0 ? <p className="p-2 text-[10px] text-[#8C6D58]">No hay unidades disponibles en este lote.</p> : availableUnitRecords.map((record) => (
+                              <label key={record.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] hover:bg-white dark:hover:bg-[#1E1714]">
+                                <input type="checkbox" checked={selectedProductUnitIds.includes(record.id)} onChange={(e) => handleProductUnitToggle(record.id, e.target.checked)} />
+                                <span className="font-mono">{record.id.slice(-8).toUpperCase()}</span>
+                                {record.purpose === 'customer_order' && <span className="text-amber-700">Encargo: {record.customerNameSnapshot}</span>}
+                                <span className="ml-auto text-[#8C6D58]">{formatMoney(record.totalCostUsd, '$')} costo</span>
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-[#8C6D58]">{selectedProductUnitIds.length} unidad(es) seleccionada(s)</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Cantidad Comprada:</label>
+                          <input type="number" min={1} max={currentLote.unidadesRestantes || 1} value={cantidadComprada} onChange={(e) => handleCantidadChange(parseInt(e.target.value) || 1)} className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]" />
+                        </div>
+                      )}
 
-                      {/* Pagadas */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">
-                          Pagadas:
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          max={cantidadComprada}
-                          value={pagadas}
-                          onChange={(e) => handlePagadasChange(parseInt(e.target.value) || 0)}
-                          className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                        />
-                      </div>
+                      {/* Unidades pagadas */}
+                      {batchHasIndividualUnits ? (
+                        <div className="space-y-1 sm:col-span-2">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Marca cuáles de esas unidades se pagan ahora:</label>
+                          <div className="max-h-32 space-y-1 overflow-y-auto rounded-xl border border-[#3E2010]/15 bg-[#FBF9F6] p-2 dark:bg-[#261C18]">
+                            {availableUnitRecords.filter((record) => selectedProductUnitIds.includes(record.id)).map((record) => (
+                              <label key={record.id} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[10px] hover:bg-white dark:hover:bg-[#1E1714]">
+                                <input type="checkbox" checked={paidProductUnitIds.includes(record.id)} onChange={(e) => handlePaidUnitToggle(record.id, e.target.checked)} />
+                                <span className="font-mono">{record.id.slice(-8).toUpperCase()}</span>
+                                <span className="ml-auto">Pagada completa</span>
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-[10px] text-[#8C6D58]">{paidProductUnitIds.length} pagada(s) de {selectedProductUnitIds.length} unidad(es) vendida(s)</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Pagadas:</label>
+                          <input type="number" min={0} max={cantidadComprada} value={pagadas} onChange={(e) => handlePagadasChange(parseInt(e.target.value) || 0)} className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]" />
+                        </div>
+                      )}
 
                       {/* Método de Pago */}
                       <div className="space-y-1">
@@ -609,6 +725,13 @@ export const VentasView: React.FC<VentasViewProps> = ({
                           <option value="Dólares Efectivo">Dólares Efectivo</option>
                           <option value="Ninguno">Ninguno (Fiado)</option>
                         </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Moneda del cobro:</label>
+                        <select value={paymentCurrency} onChange={(e)=>setPaymentCurrency(e.target.value as 'USD'|'VES')} className="w-full rounded-xl border border-[#3E2010]/20 bg-[#FBF9F6] px-3 py-2 text-xs dark:bg-[#261C18]">
+                          <option value="USD">Dólares (USD)</option><option value="VES">Bolívares (VES)</option>
+                        </select>
+                        <p className="text-[9px] text-[#8C6D58]">Cobro de las unidades pagadas: {formatMoney(paymentAmountOriginal,paymentCurrency==='USD'?'$':'Bs')} · Equivalente {formatMoney(paymentAmountUsd,'$')} · Tasa {config.tasaCambioBsUSD}</p>
                       </div>
 
                       {/* Referencia */}
@@ -652,22 +775,23 @@ export const VentasView: React.FC<VentasViewProps> = ({
                         </select>
                       </div>
 
-                      {/* Status */}
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">
-                          Status:
-                        </label>
-                        <select
-                          value={statusVenta}
-                          onChange={(e) => setStatusVenta(e.target.value as VentaStatus)}
-                          className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]"
-                        >
-                          <option value="Pagado">Pagado</option>
-                          <option value="Sin pagar">Sin Pagar</option>
-                          <option value="No Pagado">No Pagado</option>
-                          <option value="Debe">Debe (Parcial)</option>
-                        </select>
-                      </div>
+                      {/* Estado de pago */}
+                      {batchHasIndividualUnits ? (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Estado calculado:</label>
+                          <div className="rounded-xl border border-[#3E2010]/15 bg-[#EAE4DC] px-3 py-2 text-xs font-semibold dark:bg-[#281E1A]">{statusVenta}</div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-medium text-[#7A5B49] dark:text-[#B09282]">Status:</label>
+                          <select value={statusVenta} onChange={(e) => setStatusVenta(e.target.value as VentaStatus)} className="w-full py-2 px-3 bg-[#FBF9F6] dark:bg-[#261C18] border border-[#3E2010]/20 dark:border-[#422C21] rounded-xl text-xs font-semibold text-[#2C1810] dark:text-[#F1EAE4] outline-none focus:border-[#3E2010]">
+                            <option value="Pagado">Pagado</option>
+                            <option value="Sin pagar">Sin Pagar</option>
+                            <option value="No Pagado">No Pagado</option>
+                            <option value="Debe">Debe (Parcial)</option>
+                          </select>
+                        </div>
+                      )}
                     </div>
 
                     {/* Nota & Botón Insertar */}
@@ -767,6 +891,21 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                       {venta.nota}
                                     </span>
                                   )}
+                                  {(venta.productUnitIds?.length ?? 0) > 0 && (
+                                    <span className="mt-1 block max-w-xs truncate text-[9px] font-normal text-[#8C6D58]">
+                                      Unidades: {(venta.productUnitIds ?? []).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
+                                  {(venta.paidProductUnitIds?.length ?? 0) > 0 && (
+                                    <span className="block max-w-xs truncate text-[9px] font-normal text-emerald-700">
+                                      Pagadas: {(venta.paidProductUnitIds ?? []).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
+                                  {(venta.productUnitIds?.length ?? 0) > (venta.paidProductUnitIds?.length ?? 0) && (
+                                    <span className="block max-w-xs truncate text-[9px] font-normal text-amber-700">
+                                      Pendientes: {(venta.productUnitIds ?? []).filter((id) => !(venta.paidProductUnitIds ?? []).includes(id)).map((id) => id.slice(-6).toUpperCase()).join(', ')}
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="py-3 px-3 text-center font-mono font-medium">
                                   {venta.cantidadComprada}
@@ -778,7 +917,7 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                   {venta.unidadesPagadas}
                                 </td>
                                 <td className="py-3 px-3 text-right font-mono font-bold text-[#2C1810] dark:text-[#F1EAE4]">
-                                  {venta.montoTotal.toFixed(2)}
+                                  {formatMoney(saleTotalUsd(venta), '
                                 </td>
                                 <td className="py-3 px-3 text-[#5C3D2E] dark:text-[#C5A898]">
                                   {venta.metodoPago}
@@ -830,7 +969,242 @@ export const VentasView: React.FC<VentasViewProps> = ({
                                               `¿Eliminar la venta de ${venta.cantidadComprada}x a ${venta.clienteNombre}?`
                                             )
                                           ) {
-                                            deleteVenta(venta.id);
+                                            const result = deleteVenta(venta.id);
+                                            if (!result.success) window.alert(result.error || 'No se pudo eliminar la venta.');
+                                          }
+                                        }, `eliminar la venta de ${venta.clienteNombre}`);
+                                      }}
+                                      title="Eliminar venta"
+                                      className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-md transition-colors"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: DATOS DEL PRODUCTO & COSTOS (Screenshots 4 & 5) */}
+            {activeTab === 'datos' && (
+              <div className="space-y-6">
+                {/* 3 Dark Badges: Tiempo, Unidades c/u, Precio Venta */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-[#3E2010] text-white p-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-xs">
+                    <Clock className="w-4 h-4 text-[#E8C39E]" />
+                    <span className="font-semibold text-xs">Tiempo: 30 min</span>
+                  </div>
+                  <div className="bg-[#3E2010] text-white p-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-xs">
+                    <Package className="w-4 h-4 text-[#E8C39E]" />
+                    <span className="font-semibold text-xs">
+                      {currentLote.unidadesProducidas} c/u
+                    </span>
+                  </div>
+                  <div className="bg-[#3E2010] text-white p-3.5 rounded-2xl flex items-center justify-center gap-2 shadow-xs">
+                    <DollarSign className="w-4 h-4 text-[#E8C39E]" />
+                    <span className="font-semibold text-xs">
+                      {formatMoney(currentLote.precioVenta)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Tabla de Materiales Gastados en la Elaboración */}
+                <div className="space-y-2">
+                  <h3 className="font-display font-bold text-sm text-[#2C1810] dark:text-[#F1EAE4]">
+                    Ingredientes & Materiales Consumidos del Inventario
+                  </h3>
+                  <div className="overflow-x-auto rounded-xl border border-[#3E2010]/15 dark:border-[#3D281E] bg-white dark:bg-[#1E1613]">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-[#3E2010] text-[#FBF9F6]">
+                          <th className="py-2.5 px-4 font-semibold">Productos / Insumos</th>
+                          <th className="py-2.5 px-4 font-semibold text-right">Cantidad Gastada</th>
+                          <th className="py-2.5 px-4 font-semibold text-right">
+                            Total {config.monedaPrincipal}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#3E2010]/10 dark:divide-[#332219]">
+                        {currentLote.materialesGastados.length === 0 ? (
+                          <tr>
+                            <td colSpan={3} className="py-4 text-center text-[#8C6D58]">
+                              No hay desglose de insumos guardado para este lote.
+                            </td>
+                          </tr>
+                        ) : (
+                          currentLote.materialesGastados.map((mat, idx) => {
+                            const dual = formatDualUnit(mat.cantidadGastada, mat.unidad);
+                            return (
+                              <tr key={idx} className="hover:bg-[#FBF9F6]">
+                                <td className="py-2.5 px-4 font-medium text-[#2C1810] dark:text-[#F1EAE4]">
+                                  {mat.nombre}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono">
+                                  <span className="font-semibold">{dual.primary}</span>
+                                  {dual.secondary && (
+                                    <span className="text-[10px] text-[#8C6D58] block">
+                                      ({dual.secondary})
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-4 text-right font-mono font-semibold text-[#2C1810] dark:text-[#F1EAE4]">
+                                  {mat.costo.toFixed(2)}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Sección Cálculo (Gastos, Unidades, Precio Venta, Total, Ganancia) */}
+                <div className="space-y-3 bg-[#F8F6F2] dark:bg-[#201714] p-5 rounded-2xl border border-[#3E2010]/10">
+                  <h3 className="font-display font-bold text-sm text-[#2C1810] dark:text-[#F1EAE4]">
+                    Cálculo Financiero del Lote
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="bg-white dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10">
+                      <span className="text-[11px] text-[#7A5B49] block">Gastos (Costo Materia):</span>
+                      <span className="font-mono text-sm font-bold text-[#2C1810] dark:text-[#F1EAE4]">
+                        {currentLote.costoTotalMateriales.toFixed(2)} {config.monedaPrincipal}
+                      </span>
+                    </div>
+
+                    <div className="bg-white dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10">
+                      <span className="text-[11px] text-[#7A5B49] block">Unidades:</span>
+                      <span className="font-mono text-sm font-bold text-[#2C1810] dark:text-[#F1EAE4]">
+                        {currentLote.unidadesProducidas}
+                      </span>
+                    </div>
+
+                    <div className="bg-white dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10">
+                      <span className="text-[11px] text-[#7A5B49] block">Precio Venta c/u:</span>
+                      <span className="font-mono text-sm font-bold text-[#2C1810] dark:text-[#F1EAE4]">
+                        {currentLote.precioVenta.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="bg-white dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10">
+                      <span className="text-[11px] text-[#7A5B49] block">Total Ingreso Proyectado:</span>
+                      <span className="font-mono text-sm font-bold text-[#2C1810] dark:text-[#F1EAE4]">
+                        {(currentLote.unidadesProducidas * currentLote.precioVenta).toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="bg-white dark:bg-[#281E1A] p-3 rounded-xl border border-[#3E2010]/10 col-span-2 sm:col-span-1">
+                      <span className="text-[11px] text-emerald-800 dark:text-emerald-400 font-medium block">
+                        Ganancia Estimada:
+                      </span>
+                      <span className="font-mono text-sm font-bold text-emerald-800 dark:text-emerald-400">
+                        {currentLote.gananciaEstimada.toFixed(2)} {config.monedaPrincipal}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      onClick={() => setActiveTab('clientes')}
+                      className="px-6 py-2.5 rounded-xl font-display font-semibold text-xs text-white bg-[#3E2010] hover:bg-[#2C160B] active:scale-95 transition-all shadow-xs"
+                    >
+                      Ir a Registrar Ventas
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="h-full flex flex-col items-center justify-center p-8 text-center">
+            <Package className="w-12 h-12 text-[#C5A898] mb-3" />
+            <h3 className="font-display font-semibold text-base text-[#2C1810] dark:text-[#F1EAE4]">
+              No hay lote seleccionado
+            </h3>
+            <p className="text-xs text-[#8C6D58] max-w-sm mt-1">
+              Selecciona un producto de la lista a la izquierda o haz clic en Hornear para producir un
+              nuevo lote.
+            </p>
+            <button
+              onClick={onOpenElaborarModal}
+              className="mt-4 px-4 py-2 bg-[#3E2010] text-white rounded-xl text-xs font-semibold"
+            >
+              + Elaborar Producto
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Modal para editar pago y unidades del cliente */}
+      <EditarPagoModal
+        isOpen={Boolean(editingVenta)}
+        onClose={() => setEditingVenta(null)}
+        venta={editingVenta}
+      />
+    </div>
+  );
+};
+)}
+                                </td>
+                                <td className="py-3 px-3 text-[#5C3D2E] dark:text-[#C5A898]">
+                                  {venta.metodoPago}
+                                  {venta.referenciaPago ? `: ${venta.referenciaPago}` : ''}
+                                </td>
+                                <td className="py-3 px-3 text-[#5C3D2E] dark:text-[#C5A898]">
+                                  {venta.tipo}
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  {/* Clickable Status Badge opens EditarPagoModal */}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingVenta(venta);
+                                    }}
+                                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-all inline-flex items-center gap-1 ${
+                                      isPaid
+                                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-emerald-100'
+                                        : isDebt
+                                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 hover:bg-amber-100'
+                                        : 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300 hover:bg-red-100'
+                                    }`}
+                                  >
+                                    {isPaid ? (
+                                      <CheckCircle2 className="w-3 h-3" />
+                                    ) : (
+                                      <Clock3 className="w-3 h-3" />
+                                    )}
+                                    <span>{venta.status}</span>
+                                  </button>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingVenta(venta)}
+                                      title="Editar cuántas unidades pagó"
+                                      className="p-1.5 text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20 rounded-md transition-colors"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        executeWithAdminAuth(() => {
+                                          if (
+                                            confirm(
+                                              `¿Eliminar la venta de ${venta.cantidadComprada}x a ${venta.clienteNombre}?`
+                                            )
+                                          ) {
+                                            const result = deleteVenta(venta.id);
+                                            if (!result.success) window.alert(result.error || 'No se pudo eliminar la venta.');
                                           }
                                         }, `eliminar la venta de ${venta.clienteNombre}`);
                                       }}

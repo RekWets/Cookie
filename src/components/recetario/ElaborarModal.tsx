@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Receta } from '../../types';
+import { Receta, EscalaReceta } from '../../types';
 import {
   X,
   Flame,
@@ -13,7 +13,7 @@ import {
   Scale,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { convertUnit, formatDualUnit } from '../../utils/units';
+import { convertUnit, formatDualUnit, isWeightUnit, isVolumeUnit } from '../../utils/units';
 
 interface ElaborarModalProps {
   isOpen: boolean;
@@ -29,6 +29,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
   const {
     recetas,
     insumos,
+    clientes,
     elaborarReceta,
     executeWithAdminAuth,
     formatMoney,
@@ -43,6 +44,19 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
   const [escalaNombre, setEscalaNombre] = useState<string>('1x Estándar');
   const [unidadesObtenidas, setUnidadesObtenidas] = useState<number>(56);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [productionPurpose, setProductionPurpose] = useState<'stock' | 'customer_order'>('stock');
+  const [customerId, setCustomerId] = useState('');
+  const [customerName, setCustomerName] = useState('');
+  const [deliveryDate, setDeliveryDate] = useState('');
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    setProductionPurpose('stock');
+    setCustomerId('');
+    setCustomerName('');
+    setDeliveryDate('');
+    setErrorMsg(null);
+  }, [isOpen]);
 
   // Sync default recipe
   React.useEffect(() => {
@@ -55,6 +69,24 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     return recetas.find((r) => r.id === recetaId) || recetas[0] || null;
   }, [recetas, recetaId]);
 
+  const availableScales = useMemo<EscalaReceta[]>(() => {
+    if (receta?.escalas?.length) return receta.escalas;
+    const base = receta?.porcionesBase || 1;
+    return [
+      { id: 'preset-half', etiqueta: '0.5x (Mitad)', multiplicador: 0.5, porciones: Math.round(base * 0.5) },
+      { id: 'preset-standard', etiqueta: '1x (Estándar)', multiplicador: 1, porciones: base },
+      { id: 'preset-medium', etiqueta: '1.5x (Mediano)', multiplicador: 1.5, porciones: Math.round(base * 1.5) },
+      { id: 'preset-double', etiqueta: '2x (Doble)', multiplicador: 2, porciones: base * 2 },
+    ];
+  }, [receta]);
+
+  React.useEffect(() => {
+    if (!receta || availableScales.length === 0) return;
+    const selected = availableScales.find((scale) => scale.multiplicador === multiplicador) || availableScales[0];
+    setMultiplicador(selected.multiplicador);
+    setEscalaNombre(selected.etiqueta);
+  }, [receta, availableScales]);
+
   // Update default units when recipe or multiplier changes
   React.useEffect(() => {
     if (receta) {
@@ -62,10 +94,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
     }
   }, [receta, multiplicador]);
 
-  if (!isOpen || !receta) return null;
-
   // Calculate required ingredients & check inventory
   const calculoMateriales = useMemo(() => {
+    if (!receta) return {
+      items: [], costoTotalBs: 0, costoTotalUSD: 0, costoTotalPrincipal: 0,
+      todosDisponibles: true, todosLosInsumosRegistrados: false,
+      ingresoEstimado: 0, gananciaEstimada: 0, costoUnitario: 0,
+    };
     let costoTotalBs = 0;
     const items = receta.ingredientes.map((ing) => {
       const insumo = insumos.find((i) => i.id === ing.insumoId);
@@ -74,18 +109,23 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
 
       // Convertir a la unidad del insumo en el inventario
       const insumoUnidad = insumo ? insumo.unidad : ing.unidad;
-      const cantidadEnUnidadInsumo = insumo
+      const unidadCompatible = Boolean(insumo) && (ing.unidad === insumoUnidad ||
+        (isWeightUnit(ing.unidad) && isWeightUnit(insumoUnidad)) ||
+        (isVolumeUnit(ing.unidad) && isVolumeUnit(insumoUnidad)));
+      const cantidadEnUnidadInsumo = insumo && unidadCompatible
         ? convertUnit(cantidadNecesaria, ing.unidad, insumo.unidad)
-        : cantidadNecesaria;
+        : 0;
 
-      const stockSuficiente = stockDisponible >= cantidadEnUnidadInsumo;
-      const costoUnit = insumo ? insumo.costoPorUnidadBase : 0;
+      const stockSuficiente = Boolean(insumo) && unidadCompatible && stockDisponible >= cantidadEnUnidadInsumo;
+      const costoUnit = insumo && unidadCompatible ? insumo.costoPorUnidadBase : 0;
       const costoTotalItem = cantidadEnUnidadInsumo * costoUnit;
 
       costoTotalBs += costoTotalItem;
 
       return {
         ...ing,
+        insumoEncontrado: Boolean(insumo),
+        unidadCompatible,
         cantidadNecesaria,
         cantidadEnUnidadInsumo,
         insumoUnidad,
@@ -95,23 +135,33 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       };
     });
 
-    const costoTotalUSD = convertCurrency(costoTotalBs, 'Bs', '$');
+    const costoTotalPrincipal = costoTotalBs;
+    const costoTotalUSD = config.monedaPrincipal === '$' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, 'Bs', '$');
+    const costoTotalEnBs = config.monedaPrincipal === 'Bs' ? costoTotalPrincipal : convertCurrency(costoTotalPrincipal, '$', 'Bs');
     const todosDisponibles = items.every((i) => i.stockSuficiente);
+    const todosLosInsumosRegistrados = items.every((i) => i.insumoEncontrado && i.unidadCompatible);
 
-    const ingresoEstimado = unidadesObtenidas * receta.precioSugeridoVenta;
-    const gananciaEstimada = ingresoEstimado - costoTotalBs;
-    const costoUnitario = unidadesObtenidas > 0 ? costoTotalBs / unidadesObtenidas : 0;
+    const precioVentaPrincipal = receta.precioSugeridoVentaUsd !== undefined
+      ? (config.monedaPrincipal === '$' ? receta.precioSugeridoVentaUsd : receta.precioSugeridoVentaUsd * config.tasaCambioBsUSD)
+      : receta.precioSugeridoVenta;
+    const ingresoEstimado = unidadesObtenidas * precioVentaPrincipal;
+    const gananciaEstimada = ingresoEstimado - costoTotalPrincipal;
+    const costoUnitario = unidadesObtenidas > 0 ? costoTotalPrincipal / unidadesObtenidas : 0;
 
     return {
       items,
-      costoTotalBs,
+      costoTotalBs: costoTotalEnBs,
       costoTotalUSD,
+      costoTotalPrincipal,
       todosDisponibles,
+      todosLosInsumosRegistrados,
       ingresoEstimado,
       gananciaEstimada,
       costoUnitario,
     };
-  }, [receta, multiplicador, insumos, unidadesObtenidas, convertCurrency]);
+  }, [receta, multiplicador, insumos, unidadesObtenidas, convertCurrency, config.monedaPrincipal]);
+
+  if (!isOpen || !receta) return null;
 
   const handleConfirmar = (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,10 +172,12 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
       return;
     }
 
-    if (!calculoMateriales.todosDisponibles) {
-      setErrorMsg(
-        'No hay inventario suficiente de algunos insumos para elaborar esta receta con el tamaño seleccionado.'
-      );
+    if (!calculoMateriales.todosLosInsumosRegistrados) {
+      setErrorMsg('La receta contiene insumos inexistentes o unidades incompatibles. Corrige la receta antes de elaborar.');
+      return;
+    }
+    if (productionPurpose === 'customer_order' && !customerName.trim()) {
+      setErrorMsg('Indica el nombre del cliente para registrar este encargo.');
       return;
     }
 
@@ -134,7 +186,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
         receta.id,
         unidadesObtenidas,
         escalaNombre,
-        multiplicador
+        multiplicador,
+        {
+          purpose: productionPurpose,
+          customerId: customerId || null,
+          customerName: customerName.trim() || null,
+          deliveryDate: deliveryDate || null,
+        }
       );
 
       if (!result.success) {
@@ -168,7 +226,7 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
                 Confirmar Elaboración / Hornear Producto
               </h3>
               <p className="text-[11px] text-[#D8B490]">
-                Descuento en tiempo real de insumos y alta en ventas
+                Descuento de insumos y registro del lote producido
               </p>
             </div>
           </div>
@@ -206,9 +264,42 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
               <div className="flex items-center gap-2 mt-1 text-[11px] text-[#8C6D58]">
                 <span>Base: {receta.porcionesBase} porciones</span>
                 <span>•</span>
-                <span>Precio venta: {formatMoney(receta.precioSugeridoVenta)}</span>
+                <span>Precio venta: {formatMoney(receta.precioSugeridoVentaUsd ?? (config.monedaPrincipal === '$' ? receta.precioSugeridoVenta : receta.precioSugeridoVenta / Math.max(config.tasaCambioBsUSD, 0.000001)), '$')}</span>
               </div>
             </div>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-[#3E2010]/15 bg-[#F8F6F2] p-3 dark:bg-[#261C18]">
+            <label className="block text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">Destino de esta producción</label>
+            <select value={productionPurpose} onChange={(e) => setProductionPurpose(e.target.value as 'stock' | 'customer_order')} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-3 py-2 text-xs dark:bg-[#1E1714]">
+              <option value="stock">Producción para inventario / venta general</option>
+              <option value="customer_order">Producción por encargo para un cliente</option>
+            </select>
+            {productionPurpose === 'customer_order' && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Cliente existente (opcional)</label>
+                  <select value={customerId} onChange={(e) => {
+                    const id = e.target.value;
+                    setCustomerId(id);
+                    const selected = clientes.find((client) => client.id === id);
+                    if (selected) setCustomerName(selected.nombre);
+                    else setCustomerName('');
+                  }} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]">
+                    <option value="">Escribir nombre manualmente</option>
+                    {clientes.map((client) => <option key={client.id} value={client.id}>{client.nombre}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Nombre del cliente</label>
+                  <input required value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nombre de quien encargó" className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]" />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-[10px] font-semibold text-[#8C6D58]">Fecha de entrega (opcional)</label>
+                  <input type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} className="w-full rounded-lg border border-[#3E2010]/20 bg-white px-2 py-2 text-xs dark:bg-[#1E1714]" />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Escala & Multiplicador */}
@@ -216,27 +307,23 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             <label className="text-xs font-semibold text-[#5C3D2E] dark:text-[#C5A898]">
               Tamaño de Batch / Multiplicador:
             </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: '0.5x (Mitad)', mult: 0.5 },
-                { label: '1x (Estándar)', mult: 1.0 },
-                { label: '1.5x (Mediano)', mult: 1.5 },
-                { label: '2x (Doble)', mult: 2.0 },
-              ].map((esc) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {availableScales.map((scale) => (
                 <button
                   type="button"
-                  key={esc.mult}
+                  key={scale.id}
                   onClick={() => {
-                    setMultiplicador(esc.mult);
-                    setEscalaNombre(esc.label);
+                    setMultiplicador(scale.multiplicador);
+                    setEscalaNombre(scale.etiqueta);
                   }}
                   className={`py-2 px-2 rounded-xl text-xs font-medium border transition-all ${
-                    multiplicador === esc.mult
+                    multiplicador === scale.multiplicador
                       ? 'bg-[#3E2010] text-white border-[#3E2010] shadow-xs'
                       : 'bg-white dark:bg-[#261C18] text-[#5C3D2E] dark:text-[#C5A898] border-[#3E2010]/15 hover:bg-[#F8F6F2]'
                   }`}
                 >
-                  {esc.label}
+                  {scale.etiqueta}
+                  <span className="block text-[9px] opacity-70">{scale.porciones} porciones teóricas</span>
                 </button>
               ))}
             </div>
@@ -293,11 +380,13 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
                       >
                         <td className="py-2.5 px-3 font-medium text-[#2C1810] dark:text-[#F1EAE4]">
                           <div>{item.nombre}</div>
-                          {item.insumoUnidad !== item.unidad && (
-                            <span className="text-[10px] text-[#8C6D58] font-mono block">
-                              (Deduce {item.cantidadEnUnidadInsumo.toFixed(2)} {item.insumoUnidad} de inventario)
-                            </span>
-                          )}
+                          {!item.insumoEncontrado ? (
+                            <span className="block text-[10px] font-semibold text-red-600">Insumo no encontrado en inventario</span>
+                          ) : !item.unidadCompatible ? (
+                            <span className="block text-[10px] font-semibold text-red-600">Unidad incompatible; no se realiza conversión entre dimensiones</span>
+                          ) : item.insumoUnidad !== item.unidad ? (
+                            <span className="text-[10px] text-[#8C6D58] font-mono block">(Deduce {item.cantidadEnUnidadInsumo.toFixed(2)} {item.insumoUnidad} de inventario)</span>
+                          ) : null}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono">
                           <div className="font-semibold">{gastoDual.primary}</div>
@@ -334,7 +423,18 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             </div>
           </div>
 
-          {/* Resumen de Costo y Ganancia (Prompt Requirement: Sale el total en $ y costo) */}
+          {!calculoMateriales.todosLosInsumosRegistrados && (
+            <div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-xs text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-200">
+              Hay ingredientes que no se pueden asociar a un insumo válido o tienen unidades incompatibles. Corrige la receta antes de producir.
+            </div>
+          )}
+          {!calculoMateriales.todosDisponibles && calculoMateriales.todosLosInsumosRegistrados && (
+            <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+              Hay insumos con existencia teórica insuficiente. Puedes registrar la producción igualmente; el saldo del inventario quedará negativo hasta que registres una compra o un ajuste físico.
+            </div>
+          )}
+
+          {/* Resumen de Costo y Ganancia */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-[#F6EFE9] dark:bg-[#2A1F1B] rounded-xl border border-[#3E2010]/15">
             <div>
               <span className="text-[10px] text-[#7A5B49] block">Total Costo (Bs):</span>
@@ -384,15 +484,15 @@ export const ElaborarModal: React.FC<ElaborarModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={!calculoMateriales.todosDisponibles}
+              disabled={!calculoMateriales.todosLosInsumosRegistrados}
               className={`py-2.5 px-6 text-xs font-semibold text-white rounded-xl shadow-xs flex items-center gap-1.5 transition-all ${
-                calculoMateriales.todosDisponibles
+                calculoMateriales.todosLosInsumosRegistrados
                   ? 'bg-[#3E2010] hover:bg-[#28150A] active:scale-95'
                   : 'bg-gray-400 cursor-not-allowed'
               }`}
             >
               <Flame className="w-3.5 h-3.5" />
-              <span>Confirmar y Enviar a Ventas</span>
+              <span>Confirmar y Registrar Producción</span>
             </button>
           </div>
         </form>

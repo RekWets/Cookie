@@ -44,6 +44,8 @@ export interface Receta {
   descripcion?: string;
   porcionesBase: number;
   precioSugeridoVenta: number;
+  /** Precio unitario de venta congelado en USD; el campo anterior se conserva para compatibilidad. */
+  precioSugeridoVentaUsd?: number;
   ingredientes: IngredienteReceta[];
   escalas?: EscalaReceta[];
   createdAt: string;
@@ -71,11 +73,16 @@ export interface LoteProducto {
   unidadesProducidas: number;
   unidadesVendidas: number;
   unidadesRestantes: number;
-  precioVenta: number; // en Bs o $ según configuración
+  unidadesReservadas?: number;
+  precioVenta: number;
+  /** Precio de venta unitario congelado en USD para esta producción. */
+  precioVentaUsd?: number; // en Bs o $ según configuración
   costoTotalMateriales: number;
+  /** Costo total de materiales congelado en USD al producir el lote. */
+  costoTotalMaterialesUsd?: number;
   costoUnitario: number;
   gananciaEstimada: number;
-  status: 'En Venta' | 'Vendidas' | 'En proceso';
+  status: 'En Venta' | 'Vendidas' | 'En proceso' | 'Reservadas' | 'Merma';
   materialesGastados: MaterialGastado[];
   escalaUsada?: string;
 }
@@ -87,6 +94,10 @@ export type VentaStatus = 'Pagado' | 'Sin pagar' | 'No Pagado' | 'Debe';
 export interface Venta {
   id: string;
   loteId: string;
+  /** Identificadores de las unidades individuales incluidas en esta venta. */
+  productUnitIds?: string[];
+  /** Unidades concretas canceladas en esta venta; cada pago cubre unidades completas. */
+  paidProductUnitIds?: string[];
   productoNombre: string;
   clienteId: string;
   clienteNombre: string;
@@ -94,6 +105,12 @@ export interface Venta {
   unidadesPagadas: number;
   unidadesSinPagar: number;
   precioUnitario: number;
+  /** Precio y total congelados en USD para nuevos registros. */
+  precioUnitarioUsd?: number;
+  montoTotalUsd?: number;
+  montoPagadoUsd?: number;
+  montoPendienteUsd?: number;
+  paymentCurrency?: 'USD' | 'VES';
   montoTotal: number;
   montoPagado: number;
   montoPendiente: number;
@@ -113,6 +130,8 @@ export interface Cliente {
   referencia: string; // e.g. "Hermana de Nelson", "Cliente frecuente", "Oficina 4"
   totalComprado: number;
   totalDeuda: number;
+  totalCompradoUsd?: number;
+  totalDeudaUsd?: number;
   createdAt: string;
 }
 
