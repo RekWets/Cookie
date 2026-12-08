@@ -228,17 +228,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           );
         }
 
-        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedVentas, savedClientes, savedPurchases, savedSuppliers, savedMovements] =
+        const [savedConfig, savedInsumos, savedRecetas, savedLotes, savedProductionRecords, savedVentas, savedClientes, savedPurchases, savedSuppliers, savedMovements, savedPayments, savedExpenses, savedEquipment, savedProductionPlans] =
           await Promise.all([
             getAllRecords<ConfiguracionApp & { id: string }>(COOKIE_STORES.config),
             getAllRecords<Insumo>(COOKIE_STORES.articles),
             getAllRecords<Receta>(COOKIE_STORES.recipes),
             getAllRecords<LoteProducto>(COOKIE_STORES.productionBatches),
+            getAllRecords<ProductionRecord>(COOKIE_STORES.productionRecords),
             getAllRecords<Venta>(COOKIE_STORES.sales),
             getAllRecords<Cliente>(COOKIE_STORES.customers),
             getAllRecords<PurchaseRecord>(COOKIE_STORES.purchases),
             getAllRecords<SupplierRecord>(COOKIE_STORES.suppliers),
             getAllRecords<InventoryMovement>(COOKIE_STORES.inventoryMovements),
+            getAllRecords<PaymentRecord>(COOKIE_STORES.payments),
+            getAllRecords<ExpenseRecord>(COOKIE_STORES.expenses),
+            getAllRecords<EquipmentRecord>(COOKIE_STORES.equipment),
+            getAllRecords<ProductionPlan>(COOKIE_STORES.productionPlans),
           ]);
 
         if (cancelled) return;
@@ -248,6 +253,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           savedInsumos.length > 0 ||
           savedRecetas.length > 0 ||
           savedLotes.length > 0 ||
+          savedProductionRecords.length > 0 ||
+          savedPayments.length > 0 ||
+          savedExpenses.length > 0 ||
+          savedEquipment.length > 0 ||
+          savedProductionPlans.length > 0 ||
           savedVentas.length > 0 ||
           savedClientes.length > 0 ||
           savedPurchases.length > 0 ||
@@ -266,6 +276,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setInsumos(savedInsumos);
           setRecetas(savedRecetas);
           setLotes(savedLotes);
+          setProductionRecords(savedProductionRecords);
+          setPayments(savedPayments);
+          setExpenses(savedExpenses);
+          setEquipment(savedEquipment);
+          setProductionPlans(savedProductionPlans);
           setVentas(savedVentas);
           setClientes(savedClientes);
         }
@@ -300,11 +315,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         articles: insumos,
         recipes: recetas,
         productionBatches: lotes,
+        productionRecords,
         sales: ventas,
         customers: clientes,
         purchases,
         suppliers,
         inventoryMovements,
+        payments,
+        expenses,
+        equipment,
+        productionPlans,
       });
     };
 
@@ -313,7 +333,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         error instanceof Error ? `No se pudieron guardar los datos en IndexedDB: ${error.message}` : 'No se pudieron guardar los datos en IndexedDB.'
       );
     });
-  }, [storageReady, storageError, config, insumos, recetas, lotes, ventas, clientes, purchases, suppliers, inventoryMovements]);
+  }, [storageReady, storageError, config, insumos, recetas, lotes, productionRecords, ventas, clientes, purchases, suppliers, inventoryMovements, payments, expenses, equipment, productionPlans]);
 
   // Guardar en localStorage
   useEffect(() => {

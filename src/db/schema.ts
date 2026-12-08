@@ -6,7 +6,7 @@
  */
 
 export const COOKIE_DB_NAME = 'cookie-local';
-export const COOKIE_DB_VERSION = 1;
+export const COOKIE_DB_VERSION = 2;
 
 export const COOKIE_STORES = {
   config: 'config',
@@ -17,6 +17,7 @@ export const COOKIE_STORES = {
   recipes: 'recipes',
   productionPlans: 'productionPlans',
   productionBatches: 'productionBatches',
+  productionRecords: 'productionRecords',
   customers: 'customers',
   sales: 'sales',
   payments: 'payments',

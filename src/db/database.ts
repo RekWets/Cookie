@@ -50,6 +50,11 @@ export function openCookieDatabase(): Promise<IDBDatabase> {
             store.createIndex('by-created-at', 'occurredAt', { unique: false });
             store.createIndex('by-device', 'deviceId', { unique: false });
           }
+          if (storeName === COOKIE_STORES.productionRecords) {
+            store.createIndex('by-batch', 'batchId', { unique: false });
+            store.createIndex('by-customer', 'customerId', { unique: false });
+            store.createIndex('by-status', 'status', { unique: false });
+          }
           if (storeName === COOKIE_STORES.productionBatches) {
             store.createIndex('by-recipe', 'recipeId', { unique: false });
             store.createIndex('by-customer', 'customerId', { unique: false });
@@ -214,11 +219,16 @@ type ApplicationSnapshot = {
   articles: IdentifiedRecord[];
   recipes: IdentifiedRecord[];
   productionBatches: IdentifiedRecord[];
+  productionRecords: IdentifiedRecord[];
   sales: IdentifiedRecord[];
   customers: IdentifiedRecord[];
   purchases: IdentifiedRecord[];
   suppliers: IdentifiedRecord[];
   inventoryMovements: IdentifiedRecord[];
+  payments: IdentifiedRecord[];
+  expenses: IdentifiedRecord[];
+  equipment: IdentifiedRecord[];
+  productionPlans: IdentifiedRecord[];
 };
 
 let snapshotWriteQueue: Promise<void> = Promise.resolve();
@@ -235,11 +245,16 @@ export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promi
       COOKIE_STORES.articles,
       COOKIE_STORES.recipes,
       COOKIE_STORES.productionBatches,
+      COOKIE_STORES.productionRecords,
       COOKIE_STORES.sales,
       COOKIE_STORES.customers,
       COOKIE_STORES.purchases,
       COOKIE_STORES.suppliers,
       COOKIE_STORES.inventoryMovements,
+      COOKIE_STORES.payments,
+      COOKIE_STORES.expenses,
+      COOKIE_STORES.equipment,
+      COOKIE_STORES.productionPlans,
     ],
     (stores) => {
       const collections: Array<[CookieStoreName, IdentifiedRecord[]]> = [
@@ -247,11 +262,16 @@ export function persistApplicationSnapshot(snapshot: ApplicationSnapshot): Promi
         [COOKIE_STORES.articles, snapshot.articles],
         [COOKIE_STORES.recipes, snapshot.recipes],
         [COOKIE_STORES.productionBatches, snapshot.productionBatches],
+        [COOKIE_STORES.productionRecords, snapshot.productionRecords],
         [COOKIE_STORES.sales, snapshot.sales],
         [COOKIE_STORES.customers, snapshot.customers],
         [COOKIE_STORES.purchases, snapshot.purchases],
         [COOKIE_STORES.suppliers, snapshot.suppliers],
         [COOKIE_STORES.inventoryMovements, snapshot.inventoryMovements],
+        [COOKIE_STORES.payments, snapshot.payments],
+        [COOKIE_STORES.expenses, snapshot.expenses],
+        [COOKIE_STORES.equipment, snapshot.equipment],
+        [COOKIE_STORES.productionPlans, snapshot.productionPlans],
       ];
 
       for (const [name, records] of collections) {

@@ -13,6 +13,13 @@ const LEGACY_KEYS: Record<string, CookieStoreName> = {
   dg_ventas_v1: COOKIE_STORES.sales,
   dg_clientes_v1: COOKIE_STORES.customers,
   dg_purchases_v1: COOKIE_STORES.purchases,
+  dg_suppliers_v1: COOKIE_STORES.suppliers,
+  dg_inventory_movements_v1: COOKIE_STORES.inventoryMovements,
+  dg_production_records_v1: COOKIE_STORES.productionRecords,
+  dg_expenses_v1: COOKIE_STORES.expenses,
+  dg_payments_v1: COOKIE_STORES.payments,
+  dg_equipment_v1: COOKIE_STORES.equipment,
+  dg_production_plans_v1: COOKIE_STORES.productionPlans,
 };
 
 const MIGRATION_KEY = 'legacyLocalStorageMigrationV1';
