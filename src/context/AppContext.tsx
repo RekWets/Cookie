@@ -517,7 +517,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     totalCost: number,
     unit: Insumo['unidad'],
     currency: PurchaseRecord['currency'] = config.monedaPrincipal === '$' ? 'USD' : 'VES',
-    articleNameSnapshot = ''
+    articleNameSnapshot = '',
+    supplierNameSnapshot: string | null = null
   ): PurchaseRecord => {
     const exchangeRate = config.tasaCambioBsUSD;
     if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) throw new Error('Configura una tasa de cambio válida antes de registrar la compra.');
@@ -527,7 +528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return {
       id: `purchase-${crypto.randomUUID()}`,
       supplierId: null,
-      supplierNameSnapshot: insumo.proveedor?.trim() || null,
+      supplierNameSnapshot: supplierNameSnapshot?.trim() || null,
       purchasedAt: new Date().toISOString(),
       currency,
       exchangeRate,
@@ -583,7 +584,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     setInsumos((prev) => [newInsumo, ...prev]);
     setPurchases((prev) => [
-      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency, newInsumo.nombre),
+      createPurchaseRecord(newInsumo.id, newInsumo.cantidad, newInsumoData.precio, newInsumo.unidad, purchaseCurrency, newInsumo.nombre, newInsumo.proveedor?.trim() || null),
       ...prev,
     ]);
   };
@@ -633,7 +634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const currentItem = insumos.find((item) => item.id === id);
     if (!currentItem) return;
 
-    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency, currentItem.nombre);
+    const purchase = createPurchaseRecord(id, additionalAmount, additionalCost, currentItem.unidad, purchaseCurrency, currentItem.nombre, currentItem.proveedor?.trim() || null);
     const purchaseCostInMainCurrency = convertPurchaseAmountToMainCurrency(additionalCost, purchaseCurrency);
     setPurchases((prev) => [purchase, ...prev]);
     setInsumos((prev) =>
