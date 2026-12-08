@@ -190,7 +190,7 @@ export const RecetarioView: React.FC<RecetarioViewProps> = ({
                       </strong>
                     </span>
                     <span className="font-mono font-bold text-[#3E2010] dark:text-[#E8C39E]">
-                      {formatMoney(getRecipePriceUsd(receta), '$')}}
+                      {formatMoney(getRecipePriceUsd(receta), '$')}
                     </span>
                   </div>
 
